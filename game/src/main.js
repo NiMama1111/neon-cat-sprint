@@ -18,8 +18,8 @@ const W = 1600, H = 900;
 const RUN_SECONDS = 60;
 const LANES = [560, 665, 770];        // lane centre y (ground line per lane)
 const CAT_X = 360;                    // cat stays here; the world scrolls
-const GRAVITY = 2600;                 // px/s^2
-const JUMP_V = 1080;                  // px/s
+const GRAVITY = 3000;                 // px/s^2 (snappy rise + fall)
+const JUMP_V = 1160;                  // px/s -> ~240px apex, ~0.85s air
 const BASE_SPEED = 620;               // px/s at t=0
 const MAX_SPEED = 1480;               // px/s near the buzzer
 const COMBO_MAX = 8;
@@ -233,6 +233,7 @@ const G = {
   stage: 0, stageBannerT: 0, stageSeen: [true, false, false, false, false],
   distance: 0, speed: BASE_SPEED, dashT: 0,
   lane: 1, laneY: LANES[1], jumpY: 0, jumpV: 0, grounded: true,
+  coyoteT: 0, jumpBufferT: 0, jumpHeld: false, starPopT: 0, tutorialStep: 0,
   invulnT: 0, shake: 0, flash: 0, runPhase: 0, scroll: 0,
   items: [], particles: [], floaters: [], trail: [], weather: [],
   ghosts: [], rings: [], ghostT: 0, animT: 0, overT: 99,
@@ -331,6 +332,14 @@ const HAZARD_HINTS = {
   mover: '▼ Shifting barrier — watch the arrow!',
   laser: '⚡ Laser wall — find the green gap lane!',
 };
+// First-run tutorial: three gentle prompts in the opening seconds,
+// shown once ever (persisted), never during the poster shot.
+const TUTORIAL = [
+  '★ Run through stars to eat them!',
+  'SPACE / tap — jump the pink barriers!',
+  '↑ ↓ / swipe — switch lanes for gates!',
+];
+G.tutorialDone = storeGet('neonCatTutorial', false) === true;
 G.hintsSeen = storeGet('neonCatHints', []);
 if (!Array.isArray(G.hintsSeen)) G.hintsSeen = [];
 function hintFor(kind) {
@@ -341,9 +350,11 @@ function hintFor(kind) {
 }
 
 function speedAt(elapsed) {
-  // Smooth ramp with a step every 10s: calm open, frantic finish.
+  // Smoothstep ramp: gentle first district, steady mid-game build,
+  // frantic finish — no sudden speed steps to ambush the player.
   const t = clamp(elapsed / RUN_SECONDS, 0, 1);
-  return BASE_SPEED + (MAX_SPEED - BASE_SPEED) * Math.pow(t, 1.35);
+  const smooth = t * t * (3 - 2 * t);
+  return BASE_SPEED + (MAX_SPEED - BASE_SPEED) * (0.25 * t + 0.75 * smooth);
 }
 function say(msg, secs = 2.2) { G.message = msg; G.messageT = secs; statusEl.textContent = msg; }
 
@@ -358,6 +369,7 @@ function resetRun() {
   G.stageSeen = [true, false, false, false, false];
   G.speed = BASE_SPEED; G.dashT = 0;
   G.lane = 1; G.laneY = LANES[1]; G.jumpY = 0; G.jumpV = 0; G.grounded = true;
+  G.coyoteT = 0; G.jumpBufferT = 0; G.jumpHeld = false; G.starPopT = 0; G.tutorialStep = 0;
   G.invulnT = 0; G.shake = 0; G.flash = 0; G.scroll = 0;
   G.items = []; G.particles = []; G.floaters = []; G.trail = []; G.weather = [];
   G.ghosts = []; G.rings = []; G.ghostT = 0; G.overT = 99;
@@ -375,7 +387,9 @@ function startRun(daily = G.daily) {
   G.panel = '';
   say(daily
     ? `DAILY ${DAILY.label} — same track for everyone. GO!`
-    : 'GO! Eat stars, dodge death — 60 seconds!', 2.6);
+    : G.tutorialDone
+      ? 'GO! Eat stars, dodge death — 60 seconds!'
+      : TUTORIAL[0], 2.8);
 }
 function endRun() {
   G.screen = 'over';
@@ -435,8 +449,16 @@ function spawnItem() {
   const roll = G.rng();
   const lane = Math.floor(G.rng() * 3);
   const x = W + 120;
-  if (roll < 0.42) {
-    const hazards = stage.hazards;
+  // Difficulty ramps in: fewer hazards while learning, more late.
+  const hazardChance = lerp(0.30, 0.48, clamp(G.elapsed / RUN_SECONDS, 0, 1));
+  // Fair spacing: never drop a hazard right behind the previous
+  // obstacle (or a star arc the player is following) — convert the
+  // spawn to stars instead so the track always has a readable gap.
+  const minGap = clamp(G.speed * 0.45, 400, 680);
+  const crowded = G.items.some((it) => it.kind !== 'star' && it.kind !== 'fish' && it.x > x - minGap);
+  if (roll < hazardChance && !crowded) {
+    // Opening seconds teach one idea at a time: barriers only.
+    const hazards = G.elapsed < 6 ? ['barrier'] : stage.hazards;
     const kind = hazards[Math.floor(G.rng() * hazards.length)];
     spawnHazard(kind, lane, x);
     // Risk/reward: a fat double star parked right beside the hazard,
@@ -448,14 +470,16 @@ function spawnItem() {
         r: 32, taken: false, spin: G.rng() * 6.28, risk: true, gold: false,
       });
     }
-    if (G.stage >= 2 && G.rng() < 0.3) {
-      // Second hazard in another lane — never all three at once.
+    if (kind !== 'laser' && G.stage >= 2 && G.rng() < lerp(0.18, 0.34, clamp(G.elapsed / RUN_SECONDS, 0, 1))) {
+      // Second hazard in another lane — never all three at once, and
+      // never a laser/mover that could seal the only escape lane.
       const other = (lane + 1 + Math.floor(G.rng() * 2)) % 3;
-      spawnHazard(hazards[Math.floor(G.rng() * hazards.length)], other, x + 40);
+      const safe = hazards.filter((h) => h === 'barrier' || h === 'gate' || h === 'drone');
+      spawnHazard(safe[Math.floor(G.rng() * safe.length)], other, x + 40);
     }
-  } else if (roll < 0.82) {
+  } else if (roll < 0.88) {
     spawnStarArc(lane, x, G.rng() < 0.16);
-  } else if (roll < 0.9 && G.stage >= 4) {
+  } else if (roll < 0.94 && G.stage >= 4) {
     // Aurora Storm golden star: five times the points, high and greedy.
     G.items.push({
       kind: 'star', lane, x, lift: 170, r: 38, taken: false,
@@ -464,23 +488,49 @@ function spawnItem() {
   } else {
     G.items.push({ kind: 'fish', lane, x, lift: 60, r: 30, taken: false, spin: 0 });
   }
-  // Spawn cadence tightens as speed rises, but always leaves a fair gap.
-  const base = lerp(1.05, 0.55, clamp(G.elapsed / RUN_SECONDS, 0, 1));
-  G.spawnT = base * (0.75 + G.rng() * 0.6);
+  // Cadence is distance-based: roughly one event every 560-760px of
+  // track at any speed, so reaction time stays fair as speed rises.
+  const gapPx = lerp(640, 760, clamp(G.elapsed / RUN_SECONDS, 0, 1)) * (0.85 + G.rng() * 0.45);
+  G.spawnT = gapPx / Math.max(320, G.speed);
 }
 
 // ---- actions ----
 function jump() {
   if (G.screen !== 'play' || G.paused) return;
-  if (G.grounded) {
-    G.grounded = false; G.jumpV = JUMP_V; G.squash = -0.7; sfx.jump();
-    burst(CAT_X - 30, G.laneY + 6, COLORS.cyan, 10, 180);
+  G.jumpHeld = true;
+  // Buffer the press: tapping jump a hair before landing still jumps.
+  G.jumpBufferT = 0.13;
+  if (G.grounded || G.coyoteT > 0) doJump();
+}
+function doJump() {
+  G.grounded = false; G.coyoteT = 0; G.jumpBufferT = 0;
+  G.jumpV = JUMP_V; G.squash = -0.7; sfx.jump();
+  burst(CAT_X - 30, G.laneY + 6, COLORS.cyan, 10, 180);
+  if (!G.tutorialDone && G.tutorialStep === 1) advanceTutorial();
+}
+function releaseJump() {
+  G.jumpHeld = false;
+  // Variable jump height: let go early for a short hop.
+  if (!G.grounded && G.jumpV > JUMP_V * 0.42) G.jumpV = JUMP_V * 0.42;
+}
+function advanceTutorial() {
+  G.tutorialStep++;
+  if (G.tutorialStep >= TUTORIAL.length) {
+    G.tutorialDone = true;
+    storeSet('neonCatTutorial', true);
+    say('You got it — eat stars, dodge death!', 2.2);
+  } else {
+    say(TUTORIAL[G.tutorialStep], 2.8);
   }
 }
 function switchLane(dir) {
   if (G.screen !== 'play' || G.paused) return;
   const next = clamp(G.lane + dir, 0, 2);
-  if (next !== G.lane) { G.lane = next; sfx.lane(); }
+  if (next !== G.lane) {
+    G.lane = next; sfx.lane();
+    burst(CAT_X - 44, G.laneY + 30, COLORS.violet, 7, 150);
+    if (!G.tutorialDone && G.tutorialStep === 2) advanceTutorial();
+  }
 }
 function dash() {
   if (G.screen !== 'play' || G.paused || G.dashT > 0) return;
@@ -671,15 +721,25 @@ function step(dt) {
   G.flash = Math.max(0, G.flash - dt);
   G.messageT = Math.max(0, G.messageT - dt);
 
-  // Lane glide + jump arc.
-  G.laneY = lerp(G.laneY, LANES[G.lane], clamp(dt * 11, 0, 1));
+  // Lane glide: frame-rate independent, ~0.14s to settle.
+  G.laneY += (LANES[G.lane] - G.laneY) * (1 - Math.exp(-dt * 19));
+  if (Math.abs(LANES[G.lane] - G.laneY) < 0.6) G.laneY = LANES[G.lane];
+  // Tutorial prompts advance on a timer if the player just runs.
+  if (!G.tutorialDone && G.elapsed > 4 + G.tutorialStep * 4.5) advanceTutorial();
+  G.jumpBufferT = Math.max(0, G.jumpBufferT - dt);
+  G.starPopT = Math.max(0, G.starPopT - dt);
+  if (G.grounded) G.coyoteT = 0.09;
+  else G.coyoteT = Math.max(0, G.coyoteT - dt);
   if (!G.grounded) {
+    // Apex hang: gravity eases near the top for a floaty, readable arc.
+    const gravScale = Math.abs(G.jumpV) < 300 ? 0.68 : G.jumpV < 0 ? 1.22 : 1;
     G.jumpY += G.jumpV * dt;
-    G.jumpV -= GRAVITY * dt;
+    G.jumpV -= GRAVITY * gravScale * dt;
     if (G.jumpY <= 0) {
       G.jumpY = 0; G.jumpV = 0; G.grounded = true; G.squash = 1;
       burst(CAT_X - 20, G.laneY + 8, COLORS.violet, 14, 190);
       G.rings.push({ x: CAT_X, y: G.laneY + 48, r: 16, vr: 330, life: 0.32, maxLife: 0.32, color: COLORS.violet, width: 4 });
+      if (G.jumpBufferT > 0) doJump();
     }
   }
   // Neon trail behind the cat.
@@ -719,11 +779,23 @@ function step(dt) {
       it.spin += dt * 4;
       if (it.taken) continue;
       const iy = LANES[it.lane] - 58 - (it.lift || 0);
-      const sameLane = Math.abs(G.laneY - LANES[it.lane]) < 62;
-      if (sameLane && Math.abs(it.x - CAT_X) < 78 && iy > catTop - 34 && iy < catBot + 26) {
+      // Magnet: nearby stars visibly stream into the cat, so near
+      // misses still pay and eating feels generous, not pixel-hunting.
+      it.px = it.px || 0; it.py = it.py || 0;
+      const ex = it.x + it.px, ey = iy + it.py;
+      const mdx = CAT_X + 26 - ex, mdy = (G.laneY - 62 - G.jumpY) - ey;
+      const md = Math.hypot(mdx, mdy);
+      if (md > 1 && md < 138 && Math.abs(mdy) < 92) {
+        const pull = (1 - md / 138) * 780 * dt;
+        it.px += (mdx / md) * pull;
+        it.py += (mdy / md) * pull;
+      }
+      if (md < 86) {
         it.taken = true;
         if (it.kind === 'star') {
           G.stars++; G.comboChain++;
+          G.starPopT = 0.22;
+          if (!G.tutorialDone && G.tutorialStep === 0) advanceTutorial();
           const prevCombo = G.combo;
           G.combo = clamp(1 + Math.floor(G.comboChain / 4), 1, COMBO_MAX);
           if (G.combo > prevCombo) G.comboPopT = 0.4;
@@ -731,32 +803,32 @@ function step(dt) {
           const frenzy = G.time <= 10 ? 2 : 1;
           if (it.gold) {
             G.goldStars++;
-            addScore(250 * frenzy, it.x, iy - 52, '★ GOLD', 'gold');
+            addScore(250 * frenzy, ex, ey - 52, '★ GOLD', 'gold');
             chargeAurora(30);
             sfx.gold();
-            starBurst(it.x, iy, COLORS.yellow, true);
-            floater(it.x, iy - 110, 'GOLDEN STAR!', COLORS.yellow, 46);
+            starBurst(ex, ey, COLORS.yellow, true);
+            floater(ex, ey - 110, 'GOLDEN STAR!', COLORS.yellow, 46);
           } else if (it.risk) {
             // Risk star: double points and a fat aurora charge.
             G.riskStars++;
-            addScore(100 * frenzy, it.x, iy - 52, '⚠ RISK ×2', 'risk');
+            addScore(100 * frenzy, ex, ey - 52, '⚠ RISK ×2', 'risk');
             chargeAurora(AURORA_PER_RISK);
             sfx.risk();
-            starBurst(it.x, iy, COLORS.orange);
+            starBurst(ex, ey, COLORS.orange);
           } else {
-            addScore(50 * frenzy, it.x, iy - 44, '★', 'stars');
+            addScore(50 * frenzy, ex, ey - 44, '★', 'stars');
             chargeAurora(AURORA_PER_STAR);
             sfx.star(G.combo);
-            starBurst(it.x, iy, COLORS.yellow);
+            starBurst(ex, ey, COLORS.yellow);
           }
           if (G.comboChain % 4 === 0 && G.combo > 1) floater(CAT_X, catTop - 60, `COMBO ×${G.combo}!`, COLORS.green, 46);
           checkAchievements();
         } else {
           G.fish++; G.time += FISH_TIME;
-          addScore(80, it.x, iy - 44, '🐟');
-          floater(it.x, iy - 96, `+${FISH_TIME}s`, COLORS.green, 44);
+          addScore(80, ex, ey - 44, '🐟');
+          floater(ex, ey - 96, `+${FISH_TIME}s`, COLORS.green, 44);
           sfx.fish();
-          starBurst(it.x, iy, COLORS.green);
+          starBurst(ex, ey, COLORS.green);
         }
       }
       continue;
@@ -780,8 +852,8 @@ function step(dt) {
     const itemLaneY = it.kind === 'mover'
       ? lerp(LANES[it.fromLane], LANES[it.toLane], it.shiftT)
       : LANES[it.lane];
-    const sameLane = Math.abs(G.laneY - itemLaneY) < 58;
-    const overlapX = it.x + it.w / 2 > CAT_X - 44 && it.x - it.w / 2 < CAT_X + 62;
+    const sameLane = Math.abs(G.laneY - itemLaneY) < 46;
+    const overlapX = it.x + it.w / 2 > CAT_X - 36 && it.x - it.w / 2 < CAT_X + 54;
     let cleared = false;
     let threatened = sameLane;
     if (it.kind === 'barrier' || it.kind === 'mover') cleared = G.jumpY > it.h - 6;
@@ -791,7 +863,7 @@ function step(dt) {
       cleared = !threatened;
     }
     if (!it.passed && threatened && overlapX && !cleared && G.invulnT <= 0 && G.surgeT <= 0) crash(it);
-    if (!it.passed && it.x + it.w / 2 < CAT_X - 44) {
+    if (!it.passed && it.x + it.w / 2 < CAT_X - 36) {
       it.passed = true;
       // Near miss: same lane (or laser gap found late), survived.
       if ((sameLane || it.kind === 'laser') && G.invulnT <= 0) {
@@ -1166,7 +1238,8 @@ function drawItems(now) {
       }
     }
     if (it.kind === 'star') {
-      const y = LANES[it.lane] - 58 - (it.lift || 0) + Math.sin(now * 0.006 + it.x * 0.02) * 6;
+      const sx = it.x + (it.px || 0);
+      const y = LANES[it.lane] - 58 - (it.lift || 0) + (it.py || 0) + Math.sin(now * 0.006 + it.x * 0.02) * 6;
       if (it.risk || it.gold) {
         // Halo ring so greedy stars read at a glance.
         ctx.save();
@@ -1174,18 +1247,18 @@ function drawItems(now) {
         ctx.lineWidth = 4;
         ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 22;
         ctx.globalAlpha = 0.75 + Math.sin(now * 0.01) * 0.25;
-        ctx.beginPath(); ctx.arc(it.x, y, it.r + 14, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx, y, it.r + 14, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
-        text(it.gold ? 'GOLD ×5' : 'RISK ×2', it.x, y - it.r - 34, 24,
+        text(it.gold ? 'GOLD ×5' : 'RISK ×2', sx, y - it.r - 34, 24,
           it.gold ? COLORS.yellow : COLORS.orange);
       }
       const pop = it.age === undefined ? 1 : easeOutBack(clamp(it.age * 4.5, 0, 1));
-      drawStarShape(it.x, y, it.r * Math.max(0.05, pop) * (1 + Math.sin(now * 0.008 + it.x * 0.03) * 0.07),
+      drawStarShape(sx, y, it.r * Math.max(0.05, pop) * (1 + Math.sin(now * 0.008 + it.x * 0.03) * 0.07),
         it.spin, it.risk ? COLORS.orange : COLORS.yellow);
     } else if (it.kind === 'fish') {
-      const y = LANES[it.lane] - 58 - it.lift + Math.sin(now * 0.008) * 8;
+      const y = LANES[it.lane] - 58 - it.lift + (it.py || 0) + Math.sin(now * 0.008) * 8;
       ctx.save();
-      ctx.translate(it.x, y);
+      ctx.translate(it.x + (it.px || 0), y);
       ctx.shadowColor = COLORS.green; ctx.shadowBlur = 26;
       ctx.fillStyle = COLORS.green;
       ctx.beginPath(); ctx.ellipse(0, 0, 36, 20, 0, 0, Math.PI * 2); ctx.fill();
@@ -1195,7 +1268,7 @@ function drawItems(now) {
       ctx.fillStyle = '#06351c';
       ctx.beginPath(); ctx.arc(18, -5, 5, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      text('+2s', it.x, y - 52, 26, COLORS.green);
+      text('+2s', it.x + (it.px || 0), y - 52, 26, COLORS.green);
     } else if (it.kind === 'barrier') {
       const top = groundY - it.h;
       ctx.save();
@@ -1332,7 +1405,7 @@ function drawCatGhost(g, skin) {
   ctx.scale(g.scale, g.scale);
   ctx.globalAlpha = a * 0.36;
   ctx.shadowColor = skin.rim; ctx.shadowBlur = 30;
-  // Deep-blue silhouette with the same big-head / round-body ratio
+  // Deep-blue silhouette with the same slim, long body ratio
   // and curled tail as the live reference cat.
   const ghostGrad = ctx.createRadialGradient(34, -142, 8, -8, -72, 150);
   ghostGrad.addColorStop(0, '#315cff');
@@ -1340,22 +1413,22 @@ function drawCatGhost(g, skin) {
   ghostGrad.addColorStop(1, '#05082f');
   ctx.fillStyle = ghostGrad;
   ctx.strokeStyle = skin.rim; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.ellipse(-12, -56, 78, 62, -0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(62, -112, 62, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(-18, -52, 88, 48, -0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(60, -106, 57, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   for (const s of [-1, 1]) {
     ctx.beginPath();
-    ctx.moveTo(62 + s * 48, -146);
-    ctx.quadraticCurveTo(62 + s * 58, -198, 62 + s * 18, -166);
-    ctx.quadraticCurveTo(62 + s * 28, -138, 62 + s * 48, -146);
+    ctx.moveTo(60 + s * 44, -140);
+    ctx.quadraticCurveTo(60 + s * 54, -190, 60 + s * 16, -160);
+    ctx.quadraticCurveTo(60 + s * 26, -132, 60 + s * 44, -140);
     ctx.closePath(); ctx.fill(); ctx.stroke();
   }
   ctx.lineCap = 'round';
-  ctx.strokeStyle = COLORS.pink; ctx.lineWidth = 25;
+  ctx.strokeStyle = COLORS.pink; ctx.lineWidth = 19;
   ctx.shadowColor = COLORS.pink; ctx.shadowBlur = 28;
   ctx.beginPath();
-  ctx.moveTo(-72, -52);
-  ctx.bezierCurveTo(-126, -58, -142, -116, -118, -158);
-  ctx.bezierCurveTo(-102, -186, -70, -184, -66, -156);
+  ctx.moveTo(-86, -48);
+  ctx.bezierCurveTo(-134, -54, -148, -110, -126, -150);
+  ctx.bezierCurveTo(-112, -178, -76, -176, -70, -150);
   ctx.stroke();
   ctx.restore();
 }
@@ -1405,7 +1478,8 @@ function drawCat(now) {
   ctx.save();
   ctx.translate(x, y);
   // Squash & stretch: stretch on jump, squash on landing.
-  ctx.scale(G.catScale * (1 + G.squash * 0.1), G.catScale * (1 - G.squash * 0.12));
+  const pop = 1 + (G.starPopT > 0 ? Math.sin((G.starPopT / 0.22) * Math.PI) * 0.045 : 0);
+  ctx.scale(G.catScale * pop * (1 + G.squash * 0.1), G.catScale * pop * (1 - G.squash * 0.12));
   if (blink) ctx.globalAlpha = 0.35;
   if (G.surgeT > 0) {
     ctx.save();
@@ -1419,7 +1493,8 @@ function drawCat(now) {
   }
   const bob = air ? 0 : Math.abs(Math.sin(G.runPhase * 2)) * -6;
   ctx.translate(0, bob);
-  ctx.rotate(air ? clamp(-G.jumpV / 6200, -0.16, 0.22) : Math.sin(G.runPhase) * 0.025);
+  const laneLean = clamp((LANES[G.lane] - G.laneY) * 0.0011, -0.09, 0.09);
+  ctx.rotate((air ? clamp(-G.jumpV / 6200, -0.16, 0.22) : Math.sin(G.runPhase) * 0.025) + laneLean);
 
   // Reference palette: an almost-black navy cat lit from inside by
   // electric blue, wrapped in a pink-to-cyan neon tube outline.
@@ -1472,7 +1547,7 @@ function drawCat(now) {
   // cat, one bright arc returning in front of the paws.
   const ring = (front) => {
     ctx.save();
-    ctx.translate(2, -58);
+    ctx.translate(-4, -54);
     ctx.rotate(-0.16 + Math.sin(now * 0.0016) * 0.018);
     ctx.lineCap = 'round';
     const rg = ctx.createLinearGradient(-170, 0, 190, 0);
@@ -1486,14 +1561,14 @@ function drawCat(now) {
     ctx.globalAlpha = front ? 0.92 : 0.72;
     ctx.lineWidth = front ? 6 : 5;
     ctx.beginPath();
-    if (front) ctx.ellipse(0, 0, 168, 52, 0, Math.PI * 0.08, Math.PI * 0.94);
-    else ctx.ellipse(0, 0, 176, 56, 0, Math.PI * 0.94, Math.PI * 2.08);
+    if (front) ctx.ellipse(0, 0, 184, 44, 0, Math.PI * 0.08, Math.PI * 0.94);
+    else ctx.ellipse(0, 0, 192, 48, 0, Math.PI * 0.94, Math.PI * 2.08);
     ctx.stroke();
     ctx.globalAlpha *= 0.55;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    if (front) ctx.ellipse(0, 5, 154, 45, 0, Math.PI * 0.12, Math.PI * 0.9);
-    else ctx.ellipse(0, -5, 160, 49, 0, Math.PI * 0.98, Math.PI * 2.04);
+    if (front) ctx.ellipse(0, 5, 170, 38, 0, Math.PI * 0.12, Math.PI * 0.9);
+    else ctx.ellipse(0, -5, 176, 42, 0, Math.PI * 0.98, Math.PI * 2.04);
     ctx.stroke();
     ctx.restore();
   };
@@ -1504,22 +1579,22 @@ function drawCat(now) {
   const sway = Math.sin(G.runPhase * 1.7) * 9;
   const tailPath = () => {
     ctx.beginPath();
-    ctx.moveTo(-70, -50);
-    ctx.bezierCurveTo(-124, -54, -144, -108 + sway * 0.35, -122, -154 + sway);
-    ctx.bezierCurveTo(-106, -190 + sway, -66, -190 + sway, -60, -156 + sway);
+    ctx.moveTo(-86, -46);
+    ctx.bezierCurveTo(-134, -50, -150, -104 + sway * 0.35, -130, -148 + sway);
+    ctx.bezierCurveTo(-114, -182 + sway, -74, -182 + sway, -68, -150 + sway);
   };
   ctx.save();
   ctx.lineCap = 'round';
   ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 30;
-  ctx.strokeStyle = 'rgba(255,46,154,0.72)'; ctx.lineWidth = 39;
+  ctx.strokeStyle = 'rgba(255,46,154,0.72)'; ctx.lineWidth = 30;
   tailPath(); ctx.stroke();
-  const tailGrad = ctx.createLinearGradient(-70, -42, -104, -188);
+  const tailGrad = ctx.createLinearGradient(-86, -40, -112, -180);
   tailGrad.addColorStop(0, '#19d9ff');
   tailGrad.addColorStop(0.38, '#315cff');
   tailGrad.addColorStop(0.68, '#9a3dff');
   tailGrad.addColorStop(1, '#ff2e9a');
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 20;
-  ctx.strokeStyle = tailGrad; ctx.lineWidth = 31;
+  ctx.strokeStyle = tailGrad; ctx.lineWidth = 23;
   tailPath(); ctx.stroke();
   ctx.shadowBlur = 10; ctx.shadowColor = '#ffffff';
   ctx.strokeStyle = 'rgba(255,255,255,0.78)'; ctx.lineWidth = 4;
@@ -1535,14 +1610,14 @@ function drawCat(now) {
       py = -8 + Math.sin(phase) * 5;
     } else {
       const swing = Math.sin(G.runPhase + phase);
-      px = hx + swing * 24;
+      px = hx + swing * 30;
       py = -4 - Math.max(0, Math.cos(G.runPhase + phase)) * 17;
     }
     const tilt = clamp((px - hx) * 0.012, -0.35, 0.35);
     const legPath = () => {
       ctx.beginPath();
-      ctx.ellipse(px, py - 17, 18, 27, tilt, 0, Math.PI * 2);
-      ctx.ellipse(px + 7, py + 5, 19, 11.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py - 20, 13.5, 32, tilt, 0, Math.PI * 2);
+      ctx.ellipse(px + 6, py + 5, 16, 10, 0, 0, Math.PI * 2);
     };
     ctx.save();
     ctx.shadowColor = far ? COLORS.violet : COLORS.cyan;
@@ -1573,56 +1648,56 @@ function drawCat(now) {
     }
     ctx.restore();
   };
-  paw(-46, Math.PI, true);        // far back
-  paw(34, 0.6, true);             // far front
+  paw(-58, Math.PI, true);        // far back
+  paw(36, 0.6, true);             // far front
 
-  // Round navy body with the reference's two unmistakable patches:
+  // Slim, long navy body with the reference's two unmistakable patches:
   // a hot-pink oval over the back and a glowing orange shoulder disc.
   const bodyPath = () => {
     ctx.beginPath();
-    ctx.ellipse(-12, -56, 80, 63, -0.06, 0, Math.PI * 2);
+    ctx.ellipse(-18, -52, 90, 48, -0.05, 0, Math.PI * 2);
   };
   ctx.save();
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 36;
-  ctx.fillStyle = navyGrad(-12, -56, 84);
+  ctx.fillStyle = navyGrad(-18, -52, 86);
   bodyPath(); ctx.fill();
   ctx.shadowBlur = 0;
   ctx.save();
   bodyPath(); ctx.clip();
   // Cyan under-light and violet top light inside the dark fur.
-  const under = ctx.createRadialGradient(-8, 4, 4, -8, 4, 92);
+  const under = ctx.createRadialGradient(-14, 0, 4, -14, 0, 96);
   under.addColorStop(0, 'rgba(34,230,255,0.78)');
   under.addColorStop(0.52, 'rgba(34,120,255,0.34)');
   under.addColorStop(1, 'rgba(34,230,255,0)');
   ctx.fillStyle = under;
-  ctx.beginPath(); ctx.ellipse(-8, 2, 86, 48, 0, 0, Math.PI * 2); ctx.fill();
-  const topLight = ctx.createRadialGradient(-48, -112, 2, -48, -112, 84);
+  ctx.beginPath(); ctx.ellipse(-14, -2, 92, 38, 0, 0, Math.PI * 2); ctx.fill();
+  const topLight = ctx.createRadialGradient(-54, -96, 2, -54, -96, 84);
   topLight.addColorStop(0, 'rgba(255,46,154,0.48)');
   topLight.addColorStop(1, 'rgba(255,46,154,0)');
   ctx.fillStyle = topLight;
-  ctx.beginPath(); ctx.ellipse(-42, -104, 78, 42, -0.25, 0, Math.PI * 2); ctx.fill();
-  glossyPatch(-43, -82, 35, 22, -0.42, ['#ff8ac2', '#ff2e9a', '#c40074']);
-  glossyPatch(27, -39, 27, 27, 0, ['#ffd93d', '#ff7a1a', '#e63d00']);
-  glossyPatch(-70, -30, 13, 10, 0.25, ['#9ffcff', '#22e6ff', '#0877c9'], 0.82);
+  ctx.beginPath(); ctx.ellipse(-48, -90, 82, 34, -0.22, 0, Math.PI * 2); ctx.fill();
+  glossyPatch(-50, -70, 36, 18, -0.38, ['#ff8ac2', '#ff2e9a', '#c40074']);
+  glossyPatch(30, -38, 24, 24, 0, ['#ffd93d', '#ff7a1a', '#e63d00']);
+  glossyPatch(-80, -28, 12, 9, 0.25, ['#9ffcff', '#22e6ff', '#0877c9'], 0.82);
   // Unlockable skins tint two small satellite spots; the reference
   // pink/orange pair stays constant so the cat is always herself.
-  glossyPatch(58, -88, 12, 9, -0.3, ['#ffffff', skin.patch, skin.patch], 0.72);
-  glossyPatch(-4, -104, 9, 7, 0.2, ['#ffffff', skin.patch2, skin.patch2], 0.66);
+  glossyPatch(56, -76, 11, 8, -0.3, ['#ffffff', skin.patch, skin.patch], 0.72);
+  glossyPatch(-8, -90, 9, 6, 0.2, ['#ffffff', skin.patch2, skin.patch2], 0.66);
   ctx.restore();
-  neonStroke(bodyPath, -92, -118, 68, 6, 5.5);
+  neonStroke(bodyPath, -108, -100, 72, 0, 5.5);
   ctx.restore();
 
-  paw(-30, 0, false);             // near back
-  paw(48, Math.PI + 0.6, false);  // near front
+  paw(-42, 0, false);             // near back
+  paw(54, Math.PI + 0.6, false);  // near front
 
-  // ---- Big round head, three-quarter turn like the reference ----
+  // ---- Round head, level and symmetrical ----
   ctx.save();
-  ctx.translate(62, -112);
-  ctx.rotate(0.035);
+  ctx.translate(60, -106);
+  ctx.rotate(0.012);
   // Tall rounded ears: navy outside, saturated pink inside, neon edge.
   for (const s of [-1, 1]) {
     ctx.save();
-    ctx.translate(s * 41, -43); ctx.rotate(s * 0.29);
+    ctx.translate(s * 38, -40); ctx.rotate(s * 0.29);
     const earPath = () => {
       ctx.beginPath();
       ctx.moveTo(-25, 16);
@@ -1659,11 +1734,11 @@ function drawCat(now) {
   // Skull: deep navy glass with cyan cheek light.
   const headPath = () => {
     ctx.beginPath();
-    ctx.arc(0, 0, 63, 0, Math.PI * 2);
+    ctx.arc(0, 0, 57, 0, Math.PI * 2);
   };
   ctx.save();
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 38;
-  ctx.fillStyle = navyGrad(0, 0, 68);
+  ctx.fillStyle = navyGrad(0, 0, 62);
   headPath(); ctx.fill();
   ctx.shadowBlur = 0;
   ctx.save();
@@ -1682,18 +1757,18 @@ function drawCat(now) {
   // Tiny forehead sparkle marks, echoing the painted reference.
   ctx.strokeStyle = 'rgba(120,245,255,0.78)'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 10;
-  for (const dx of [-14, 2, 18]) {
+  for (const dx of [-16, 0, 16]) {
     ctx.beginPath();
-    ctx.moveTo(dx, -59);
-    ctx.quadraticCurveTo(dx + 3, -49, dx, -40);
+    ctx.moveTo(dx, -53);
+    ctx.quadraticCurveTo(dx + 3, -44, dx, -36);
     ctx.stroke();
   }
   ctx.restore();
-  neonStroke(headPath, -63, -63, 63, 63, 5.5);
+  neonStroke(headPath, -57, -57, 57, 57, 5.5);
   ctx.restore();
 
-  // Enormous solid-yellow eyes. Near eye is bigger and lower; far
-  // eye rides higher, giving the reference's tilted 3/4 face.
+  // Two big solid-yellow eyes, exactly the same size and height —
+  // a level, symmetrical face (players found mismatched eyes odd).
   const eye = (ex, ey, r, tilt) => {
     ctx.save(); ctx.translate(ex, ey); ctx.rotate(tilt);
     ctx.shadowColor = COLORS.yellow; ctx.shadowBlur = 26;
@@ -1718,41 +1793,41 @@ function drawCat(now) {
     ctx.beginPath(); ctx.arc(-r * 0.38, r * 0.46, r * 0.1, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   };
-  eye(-21, -3, 21, -0.08);
-  eye(35, -19, 16, 0.22);
+  eye(-26, -8, 19, 0);
+  eye(26, -8, 19, 0);
 
   // Small pink triangle nose and a cyan omega mouth.
   ctx.save();
   ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 14;
-  const nose = ctx.createLinearGradient(24, 5, 42, 20);
+  const nose = ctx.createLinearGradient(-9, 8, 9, 22);
   nose.addColorStop(0, '#ff9acb'); nose.addColorStop(1, HOT_PINK);
   ctx.fillStyle = nose;
   ctx.beginPath();
-  ctx.moveTo(25, 8);
-  ctx.quadraticCurveTo(34, 3, 43, 9);
-  ctx.quadraticCurveTo(39, 20, 34, 21);
-  ctx.quadraticCurveTo(28, 19, 25, 8);
+  ctx.moveTo(-9, 11);
+  ctx.quadraticCurveTo(0, 6, 9, 11);
+  ctx.quadraticCurveTo(5, 22, 0, 23);
+  ctx.quadraticCurveTo(-5, 21, -9, 11);
   ctx.closePath(); ctx.fill();
   ctx.restore();
   ctx.strokeStyle = 'rgba(150,245,255,0.95)'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 10;
-  ctx.beginPath(); ctx.moveTo(34, 21); ctx.quadraticCurveTo(33, 30, 24, 30); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(34, 21); ctx.quadraticCurveTo(36, 30, 45, 28); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 23); ctx.quadraticCurveTo(-1, 32, -10, 32); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 23); ctx.quadraticCurveTo(1, 32, 10, 32); ctx.stroke();
   ctx.shadowBlur = 0;
 
   // Long white whiskers, glowing against the navy face.
   ctx.strokeStyle = 'rgba(255,255,255,0.94)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
   ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 7;
-  for (const [wy, bend] of [[2, -12], [12, -2], [22, 10]]) {
-    ctx.beginPath(); ctx.moveTo(43, wy); ctx.quadraticCurveTo(72, wy + bend * 0.35, 101, wy + bend); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-34, wy + 12); ctx.quadraticCurveTo(-64, wy + 12 + bend * 0.35, -94, wy + 12 + bend); ctx.stroke();
+  for (const [wy, bend] of [[6, -10], [15, 0], [24, 10]]) {
+    ctx.beginPath(); ctx.moveTo(38, wy); ctx.quadraticCurveTo(66, wy + bend * 0.35, 94, wy + bend); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-38, wy); ctx.quadraticCurveTo(-66, wy + bend * 0.35, -94, wy + bend); ctx.stroke();
   }
   ctx.shadowBlur = 0;
   ctx.restore();
 
   // Saturated pink bow under the chin — the reference's signature.
   ctx.save();
-  ctx.translate(42, -49); ctx.rotate(-0.08);
+  ctx.translate(40, -44); ctx.rotate(-0.06);
   ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 28;
   for (const s of [-1, 1]) {
     const loopPath = () => {
@@ -2367,8 +2442,12 @@ function draw(now) {
 }
 
 // ---- input ----
+addEventListener('keyup', (e) => {
+  if (e.key === ' ' || e.key === 'w' || e.key === 'W') releaseJump();
+});
 addEventListener('keydown', (e) => {
   const k = e.key;
+  if (e.repeat) return;
   if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].includes(k)) e.preventDefault();
   ensureAudio();
   if (k === 'm' || k === 'M') { muted = !muted; say(muted ? 'Sound off' : 'Sound on', 1.2); return; }
@@ -2412,6 +2491,7 @@ canvas.addEventListener('pointerdown', (e) => {
   pointerStart = { x: e.clientX, y: e.clientY, t: performance.now() };
 });
 canvas.addEventListener('pointerup', (e) => {
+  releaseJump();
   if (!pointerStart) return;
   const dx = e.clientX - pointerStart.x;
   const dy = e.clientY - pointerStart.y;
