@@ -1,0 +1,32 @@
+name: shots
+on:
+  push:
+    paths:
+      - '.github/workflows/shots.yml'
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Screenshot 1280x720
+        run: |
+          set -e
+          base='https://raw.githack.com/NiMama1111/neon-cat-sprint/main/game/index.html'
+          shot() {
+            google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars --force-device-scale-factor=1 --window-size=1280,720 --virtual-time-budget=8000 --screenshot="/tmp/$1.png" "$base?shot=$1&v=911e24d"
+            convert "/tmp/$1.png" -resize 1280x720! -quality 90 "screenshots/$2"
+            identify "screenshots/$2"
+          }
+          shot play 1-play.jpg
+          shot start 2-start.jpg
+          shot end 3-end.jpg
+      - name: Commit screenshots
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm -q .github/workflows/shots.yml
+          git add screenshots/1-play.jpg screenshots/2-start.jpg screenshots/3-end.jpg
+          git commit -m 'Update screenshots 1280x720: cute cat redraw'
+          git push
