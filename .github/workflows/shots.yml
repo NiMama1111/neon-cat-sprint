@@ -13,15 +13,26 @@ jobs:
       - name: Screenshot 1280x720
         run: |
           set -e
-          base='https://raw.githack.com/NiMama1111/neon-cat-sprint/main/game/index.html'
-          shot() {
-            google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars --force-device-scale-factor=1 --window-size=1280,720 --virtual-time-budget=8000 --screenshot="/tmp/$1.png" "$base?shot=$1&v=911e24d"
-            ffmpeg -y -loglevel error -i "/tmp/$1.png" -vf scale=1280:720 -q:v 3 "screenshots/$2"
-            ffprobe -v error -select_streams v:0 -show_entries stream=width,height,codec_name -of csv=p=0 "screenshots/$2"
-          }
-          shot play 1-play.jpg
-          shot start 2-start.jpg
-          shot end 3-end.jpg
+          python3 -m pip install --quiet playwright pillow
+          python3 -m playwright install --with-deps chromium
+          cat > /tmp/shots.py <<'PY'
+          from playwright.sync_api import sync_playwright
+          from PIL import Image
+          base = 'https://raw.githack.com/NiMama1111/neon-cat-sprint/main/game/index.html'
+          jobs = [('play', '1-play.jpg'), ('start', '2-start.jpg'), ('end', '3-end.jpg')]
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page(viewport={'width': 1280, 'height': 720})
+              for shot, name in jobs:
+                  page.goto(f'{base}?shot={shot}&v=911e24d', wait_until='networkidle')
+                  page.wait_for_timeout(1500)
+                  page.screenshot(path=f'/tmp/{shot}.png')
+                  im = Image.open(f'/tmp/{shot}.png').convert('RGB').resize((1280, 720))
+                  im.save(f'screenshots/{name}', quality=90)
+                  print(name, im.size, im.format)
+              browser.close()
+          PY
+          python3 /tmp/shots.py
       - name: Commit screenshots
         run: |
           git config user.name 'github-actions[bot]'
