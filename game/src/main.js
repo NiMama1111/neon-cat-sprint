@@ -1413,7 +1413,7 @@ function drawCatGhost(g, skin) {
   ghostGrad.addColorStop(1, '#05082f');
   ctx.fillStyle = ghostGrad;
   ctx.strokeStyle = skin.rim; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.ellipse(-18, -52, 88, 48, -0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(-18, -56, 88, 40, -0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(60, -106, 57, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   for (const s of [-1, 1]) {
     ctx.beginPath();
@@ -1651,40 +1651,40 @@ function drawCat(now) {
   paw(-58, Math.PI, true);        // far back
   paw(36, 0.6, true);             // far front
 
-  // Slim, long navy body with the reference's two unmistakable patches:
+  // Slimmer, flatter navy body (belly tucked up) with the reference's two unmistakable patches:
   // a hot-pink oval over the back and a glowing orange shoulder disc.
   const bodyPath = () => {
     ctx.beginPath();
-    ctx.ellipse(-18, -52, 90, 48, -0.05, 0, Math.PI * 2);
+    ctx.ellipse(-18, -56, 90, 40, -0.05, 0, Math.PI * 2);
   };
   ctx.save();
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 36;
-  ctx.fillStyle = navyGrad(-18, -52, 86);
+  ctx.fillStyle = navyGrad(-18, -56, 82);
   bodyPath(); ctx.fill();
   ctx.shadowBlur = 0;
   ctx.save();
   bodyPath(); ctx.clip();
   // Cyan under-light and violet top light inside the dark fur.
-  const under = ctx.createRadialGradient(-14, 0, 4, -14, 0, 96);
+  const under = ctx.createRadialGradient(-14, -14, 4, -14, -14, 82);
   under.addColorStop(0, 'rgba(34,230,255,0.78)');
   under.addColorStop(0.52, 'rgba(34,120,255,0.34)');
   under.addColorStop(1, 'rgba(34,230,255,0)');
   ctx.fillStyle = under;
-  ctx.beginPath(); ctx.ellipse(-14, -2, 92, 38, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-14, -18, 78, 26, 0, 0, Math.PI * 2); ctx.fill();
   const topLight = ctx.createRadialGradient(-54, -96, 2, -54, -96, 84);
   topLight.addColorStop(0, 'rgba(255,46,154,0.48)');
   topLight.addColorStop(1, 'rgba(255,46,154,0)');
   ctx.fillStyle = topLight;
   ctx.beginPath(); ctx.ellipse(-48, -90, 82, 34, -0.22, 0, Math.PI * 2); ctx.fill();
-  glossyPatch(-50, -70, 36, 18, -0.38, ['#ff8ac2', '#ff2e9a', '#c40074']);
-  glossyPatch(30, -38, 24, 24, 0, ['#ffd93d', '#ff7a1a', '#e63d00']);
-  glossyPatch(-80, -28, 12, 9, 0.25, ['#9ffcff', '#22e6ff', '#0877c9'], 0.82);
+  glossyPatch(-50, -72, 36, 15, -0.38, ['#ff8ac2', '#ff2e9a', '#c40074']);
+  glossyPatch(30, -44, 20, 20, 0, ['#ffd93d', '#ff7a1a', '#e63d00']);
+  glossyPatch(-80, -38, 11, 8, 0.25, ['#9ffcff', '#22e6ff', '#0877c9'], 0.82);
   // Unlockable skins tint two small satellite spots; the reference
   // pink/orange pair stays constant so the cat is always herself.
   glossyPatch(56, -76, 11, 8, -0.3, ['#ffffff', skin.patch, skin.patch], 0.72);
-  glossyPatch(-8, -90, 9, 6, 0.2, ['#ffffff', skin.patch2, skin.patch2], 0.66);
+  glossyPatch(-8, -86, 9, 5, 0.2, ['#ffffff', skin.patch2, skin.patch2], 0.66);
   ctx.restore();
-  neonStroke(bodyPath, -108, -100, 72, 0, 5.5);
+  neonStroke(bodyPath, -108, -96, 72, -14, 5.5);
   ctx.restore();
 
   paw(-42, 0, false);             // near back
