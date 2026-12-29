@@ -1413,7 +1413,7 @@ function drawCatGhost(g, skin) {
   ghostGrad.addColorStop(1, '#05082f');
   ctx.fillStyle = ghostGrad;
   ctx.strokeStyle = skin.rim; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.ellipse(-18, -56, 88, 40, -0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(-18, -60, 86, 32, -0.04, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(60, -106, 57, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   for (const s of [-1, 1]) {
     ctx.beginPath();
@@ -1655,11 +1655,11 @@ function drawCat(now) {
   // a hot-pink oval over the back and a glowing orange shoulder disc.
   const bodyPath = () => {
     ctx.beginPath();
-    ctx.ellipse(-18, -56, 90, 40, -0.05, 0, Math.PI * 2);
+    ctx.ellipse(-18, -60, 88, 32, -0.04, 0, Math.PI * 2);
   };
   ctx.save();
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 36;
-  ctx.fillStyle = navyGrad(-18, -56, 82);
+  ctx.fillStyle = navyGrad(-18, -60, 76);
   bodyPath(); ctx.fill();
   ctx.shadowBlur = 0;
   ctx.save();
@@ -1670,18 +1670,18 @@ function drawCat(now) {
   under.addColorStop(0.52, 'rgba(34,120,255,0.34)');
   under.addColorStop(1, 'rgba(34,230,255,0)');
   ctx.fillStyle = under;
-  ctx.beginPath(); ctx.ellipse(-14, -18, 78, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-14, -32, 68, 18, 0, 0, Math.PI * 2); ctx.fill();
   const topLight = ctx.createRadialGradient(-54, -96, 2, -54, -96, 84);
   topLight.addColorStop(0, 'rgba(255,46,154,0.48)');
   topLight.addColorStop(1, 'rgba(255,46,154,0)');
   ctx.fillStyle = topLight;
   ctx.beginPath(); ctx.ellipse(-48, -90, 82, 34, -0.22, 0, Math.PI * 2); ctx.fill();
-  glossyPatch(-50, -72, 36, 15, -0.38, ['#ff8ac2', '#ff2e9a', '#c40074']);
-  glossyPatch(30, -44, 20, 20, 0, ['#ffd93d', '#ff7a1a', '#e63d00']);
-  glossyPatch(-80, -38, 11, 8, 0.25, ['#9ffcff', '#22e6ff', '#0877c9'], 0.82);
+  glossyPatch(-50, -72, 34, 12, -0.38, ['#ff8ac2', '#ff2e9a', '#c40074']);
+  glossyPatch(30, -52, 17, 17, 0, ['#ffd93d', '#ff7a1a', '#e63d00']);
+  glossyPatch(-80, -50, 10, 7, 0.25, ['#9ffcff', '#22e6ff', '#0877c9'], 0.82);
   // Unlockable skins tint two small satellite spots; the reference
   // pink/orange pair stays constant so the cat is always herself.
-  glossyPatch(56, -76, 11, 8, -0.3, ['#ffffff', skin.patch, skin.patch], 0.72);
+  glossyPatch(54, -74, 10, 7, -0.3, ['#ffffff', skin.patch, skin.patch], 0.72);
   glossyPatch(-8, -86, 9, 5, 0.2, ['#ffffff', skin.patch2, skin.patch2], 0.66);
   ctx.restore();
   neonStroke(bodyPath, -108, -96, 72, -14, 5.5);
@@ -1692,8 +1692,7 @@ function drawCat(now) {
 
   // ---- Round head, level and symmetrical ----
   ctx.save();
-  ctx.translate(60, -106);
-  ctx.rotate(0.012);
+  ctx.translate(60, -106); // perfectly level: no tilt, face stays symmetrical
   // Tall rounded ears: navy outside, saturated pink inside, neon edge.
   for (const s of [-1, 1]) {
     ctx.save();
@@ -1734,7 +1733,7 @@ function drawCat(now) {
   // Skull: deep navy glass with cyan cheek light.
   const headPath = () => {
     ctx.beginPath();
-    ctx.arc(0, 0, 57, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 60, 54, 0, 0, Math.PI * 2); // round chubby-cheek face
   };
   ctx.save();
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 38;
@@ -1764,13 +1763,14 @@ function drawCat(now) {
     ctx.stroke();
   }
   ctx.restore();
-  neonStroke(headPath, -57, -57, 57, 57, 5.5);
+  neonStroke(headPath, -60, -54, 60, 54, 5.5);
   ctx.restore();
 
   // Two big solid-yellow eyes, exactly the same size and height —
   // a level, symmetrical face (players found mismatched eyes odd).
-  const eye = (ex, ey, r, tilt) => {
-    ctx.save(); ctx.translate(ex, ey); ctx.rotate(tilt);
+  const eye = (ex, ey, r) => {
+    const side = Math.sign(ex) || 1;
+    ctx.save(); ctx.translate(ex, ey);
     ctx.shadowColor = COLORS.yellow; ctx.shadowBlur = 26;
     const iris = ctx.createRadialGradient(-r * 0.34, -r * 0.42, 1, 0, 0, r * 1.18);
     iris.addColorStop(0, '#fff7a8');
@@ -1784,17 +1784,27 @@ function drawCat(now) {
     ctx.beginPath(); ctx.ellipse(0, 0, r * 0.82, r, 0, Math.PI * 0.95, Math.PI * 1.82); ctx.stroke();
     // Tall black pupil looking up-track, with one crisp highlight.
     ctx.fillStyle = '#03051f';
-    ctx.beginPath(); ctx.ellipse(r * 0.24, -r * 0.12, r * 0.31, r * 0.68, 0.08, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.05, r * 0.3, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 8;
-    ctx.beginPath(); ctx.arc(r * 0.12, -r * 0.48, r * 0.17, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(side * r * 0.14, -r * 0.42, r * 0.18, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
     ctx.globalAlpha = 0.9;
-    ctx.beginPath(); ctx.arc(-r * 0.38, r * 0.46, r * 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-side * r * 0.3, r * 0.42, r * 0.1, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   };
-  eye(-26, -8, 19, 0);
-  eye(26, -8, 19, 0);
+  eye(-24, -6, 13.5);
+  eye(24, -6, 13.5);
+  // Rosy blush cheeks, mirrored — the cute factor.
+  for (const s of [-1, 1]) {
+    ctx.save();
+    const blush = ctx.createRadialGradient(s * 40, 16, 1, s * 40, 16, 17);
+    blush.addColorStop(0, 'rgba(255,120,190,0.85)');
+    blush.addColorStop(1, 'rgba(255,120,190,0)');
+    ctx.fillStyle = blush;
+    ctx.beginPath(); ctx.ellipse(s * 40, 16, 17, 11, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
 
   // Small pink triangle nose and a cyan omega mouth.
   ctx.save();
@@ -1803,16 +1813,16 @@ function drawCat(now) {
   nose.addColorStop(0, '#ff9acb'); nose.addColorStop(1, HOT_PINK);
   ctx.fillStyle = nose;
   ctx.beginPath();
-  ctx.moveTo(-9, 11);
-  ctx.quadraticCurveTo(0, 6, 9, 11);
-  ctx.quadraticCurveTo(5, 22, 0, 23);
-  ctx.quadraticCurveTo(-5, 21, -9, 11);
+  ctx.moveTo(-7, 10);
+  ctx.quadraticCurveTo(0, 5, 7, 10);
+  ctx.quadraticCurveTo(4, 19, 0, 20);
+  ctx.quadraticCurveTo(-4, 18, -7, 10);
   ctx.closePath(); ctx.fill();
   ctx.restore();
   ctx.strokeStyle = 'rgba(150,245,255,0.95)'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
   ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 10;
-  ctx.beginPath(); ctx.moveTo(0, 23); ctx.quadraticCurveTo(-1, 32, -10, 32); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0, 23); ctx.quadraticCurveTo(1, 32, 10, 32); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 20); ctx.quadraticCurveTo(-1, 28, -9, 28); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 20); ctx.quadraticCurveTo(1, 28, 9, 28); ctx.stroke();
   ctx.shadowBlur = 0;
 
   // Long white whiskers, glowing against the navy face.
@@ -1827,7 +1837,7 @@ function drawCat(now) {
 
   // Saturated pink bow under the chin — the reference's signature.
   ctx.save();
-  ctx.translate(40, -44); ctx.rotate(-0.06);
+  ctx.translate(44, -46);
   ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 28;
   for (const s of [-1, 1]) {
     const loopPath = () => {
