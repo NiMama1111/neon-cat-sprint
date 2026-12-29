@@ -16,8 +16,8 @@ jobs:
           base='https://raw.githack.com/NiMama1111/neon-cat-sprint/main/game/index.html'
           shot() {
             google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars --force-device-scale-factor=1 --window-size=1280,720 --virtual-time-budget=8000 --screenshot="/tmp/$1.png" "$base?shot=$1&v=911e24d"
-            convert "/tmp/$1.png" -resize 1280x720! -quality 90 "screenshots/$2"
-            identify "screenshots/$2"
+            ffmpeg -y -loglevel error -i "/tmp/$1.png" -vf scale=1280:720 -q:v 3 "screenshots/$2"
+            ffprobe -v error -select_streams v:0 -show_entries stream=width,height,codec_name -of csv=p=0 "screenshots/$2"
           }
           shot play 1-play.jpg
           shot start 2-start.jpg
