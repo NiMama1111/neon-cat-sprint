@@ -1,0 +1,51 @@
+name: setup
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract, screenshot, commit
+        run: |
+          set -eux
+          if [ ! -f neon-repo.tar.gz ]; then echo "no tar"; exit 0; fi
+          mkdir -p /tmp/extract
+          tar -xzf neon-repo.tar.gz -C /tmp/extract
+          SRC=/tmp/extract
+          if [ ! -f "$SRC/index.html" ]; then
+            D=$(find "$SRC" -maxdepth 3 -name index.html | head -n 1)
+            if [ -n "$D" ]; then SRC=$(dirname "$D"); fi
+          fi
+          rm -rf "$SRC/.git"
+          cp -a "$SRC"/. ./
+          rm -f neon-repo.tar.gz
+          ls -la
+          test -f index.html
+          python3 -m http.server 8000 >/tmp/server.log 2>&1 &
+          sleep 2
+          mkdir -p screenshots
+          CHROME=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium)
+          echo "chrome=$CHROME"
+          shot() { "$CHROME" --headless=new --no-sandbox --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=1280,720 --virtual-time-budget=4000 --screenshot="/tmp/$2.png" "http://127.0.0.1:8000/index.html?shot=$1"; }
+          shot play 1-play
+          shot start 2-start
+          shot end 3-end
+          python3 -m pip install -q pillow
+          python3 - <<'PY'
+          from PIL import Image
+          for n in ["1-play", "2-start", "3-end"]:
+              im = Image.open(f"/tmp/{n}.png").convert("RGB")
+              print(n, im.size)
+              if im.size != (1280, 720):
+                  im = im.resize((1280, 720))
+              im.save(f"screenshots/{n}.jpg", quality=92)
+          PY
+          rm -f .github/workflows/setup2.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Add Neon Cat Sprint game and screenshots"
+          git push
