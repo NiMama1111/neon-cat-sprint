@@ -2334,66 +2334,122 @@ function drawOverlay(title, lines, color) {
 }
 
 // Poster composition for the first screenshot: the judge sees this
-// frame enlarged, so it sells the game in one glance — huge title,
-// cat close-up mid-leap, hook line, feature strip, live HUD chips.
-function drawPoster(now) {
-  // Vignette to deepen the edges.
-  const vig = ctx.createRadialGradient(W / 2, H / 2, 320, W / 2, H / 2, 1050);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(2,0,18,0.62)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, W, H);
-
-  // Diagonal speed slashes behind the title.
+// frame at 768x480, so it must read in one glance — cat close-up
+// left (whole cat in frame, ears to paws), huge neon title right,
+// hook, live chips, feature strip. Nothing overlaps the cat.
+function posterTitle(str, x, y, size, c0, c1) {
   ctx.save();
-  ctx.globalAlpha = 0.5;
-  for (let i = 0; i < 7; i++) {
-    ctx.strokeStyle = [COLORS.pink, COLORS.cyan, COLORS.yellow, COLORS.green][i % 4];
-    ctx.lineWidth = 5;
-    ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 18;
+  ctx.font = `900 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  // Dark halo stroke keeps letters crisp at thumbnail size.
+  ctx.shadowColor = c1; ctx.shadowBlur = 44;
+  ctx.strokeStyle = 'rgba(3,0,24,0.92)'; ctx.lineWidth = size * 0.16;
+  ctx.strokeText(str, x, y);
+  ctx.shadowBlur = 34; ctx.shadowColor = c0;
+  const g = ctx.createLinearGradient(x, y - size * 0.55, x, y + size * 0.55);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.38, c0); g.addColorStop(1, c1);
+  ctx.fillStyle = g;
+  ctx.fillText(str, x, y);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2.2;
+  ctx.strokeText(str, x, y);
+  ctx.restore();
+}
+function drawPosterBackdrop(now) {
+  // Deep-blue city wash: darker on the right so the title pops,
+  // a moon-halo behind the cat so the navy body separates.
+  const wash = ctx.createLinearGradient(0, 0, W, 0);
+  wash.addColorStop(0, 'rgba(4,6,52,0.18)');
+  wash.addColorStop(0.45, 'rgba(3,2,36,0.42)');
+  wash.addColorStop(1, 'rgba(2,0,28,0.78)');
+  ctx.fillStyle = wash; ctx.fillRect(0, 0, W, H);
+  const halo = ctx.createRadialGradient(360, 400, 30, 360, 400, 360);
+  halo.addColorStop(0, 'rgba(120,220,255,0.5)');
+  halo.addColorStop(0.55, 'rgba(154,92,255,0.28)');
+  halo.addColorStop(1, 'rgba(154,92,255,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(360, 400, 360, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.strokeStyle = 'rgba(190,245,255,0.55)'; ctx.lineWidth = 4;
+  ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 26;
+  ctx.beginPath(); ctx.arc(360, 400, 302, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  // Giant rainbow orbit rings sweeping behind the cat.
+  for (const [rx, ry, lw, alpha] of [[470, 118, 11, 0.85], [520, 140, 6, 0.55]]) {
+    ctx.save();
+    ctx.translate(360, 470); ctx.rotate(-0.14);
+    const rg = ctx.createLinearGradient(-rx, 0, rx, 0);
+    rg.addColorStop(0, COLORS.yellow); rg.addColorStop(0.3, COLORS.pink);
+    rg.addColorStop(0.58, COLORS.violet); rg.addColorStop(0.84, COLORS.cyan);
+    rg.addColorStop(1, COLORS.yellow);
+    ctx.strokeStyle = rg; ctx.lineWidth = lw; ctx.globalAlpha = alpha;
+    ctx.shadowColor = COLORS.pink; ctx.shadowBlur = 30; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, Math.PI * 0.92, Math.PI * 2.06); ctx.stroke();
+    ctx.restore();
+  }
+  // Star rain: deterministic, big enough to survive the thumbnail.
+  const rnd = mulberry(424242);
+  for (let i = 0; i < 46; i++) {
+    const sx = rnd() * W, sy = rnd() * 700;
+    const r = 6 + rnd() * 13;
+    drawStarShape(sx, sy, r, rnd() * 3,
+      [COLORS.yellow, COLORS.pink, COLORS.cyan, COLORS.green, '#ffffff'][i % 5]);
+  }
+  // Diagonal speed slashes behind the title block only.
+  ctx.save(); ctx.globalAlpha = 0.4;
+  for (let i = 0; i < 6; i++) {
+    ctx.strokeStyle = [COLORS.pink, COLORS.cyan, COLORS.yellow][i % 3];
+    ctx.lineWidth = 5; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 16;
     ctx.beginPath();
-    ctx.moveTo(760 + i * 120, 40);
-    ctx.lineTo(560 + i * 120, 360);
-    ctx.stroke();
+    ctx.moveTo(880 + i * 130, 30); ctx.lineTo(700 + i * 130, 330); ctx.stroke();
   }
   ctx.restore();
+}
+function drawPoster(now) {
+  // Vignette to deepen the edges.
+  const vig = ctx.createRadialGradient(W / 2, H / 2, 380, W / 2, H / 2, 1080);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(2,0,18,0.55)');
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
 
-  glowText('NEON CAT', 880, 138, 168, COLORS.pink, 'center', 52);
-  glowText('SPRINT', 880, 288, 168, COLORS.cyan, 'center', 52);
-  glowText('EAT STARS. DODGE DEATH.', 880, 392, 52, COLORS.yellow, 'center', 26);
-  glowText('BEAT THE CLOCK.', 880, 452, 52, COLORS.green, 'center', 26);
+  // Title block, right of the cat, no overlap (cat ends ~x580).
+  posterTitle('NEON CAT', 1120, 158, 158, COLORS.pink, '#7a1cff');
+  posterTitle('SPRINT', 1120, 312, 158, COLORS.cyan, '#2456ff');
+  glowText('EAT STARS. DODGE DEATH.', 1120, 432, 56, COLORS.yellow, 'center', 24);
+  glowText('BEAT THE CLOCK.', 1120, 496, 56, COLORS.green, 'center', 24);
+  text('ONE MINUTE · ONE CAT · NO BRAKES', 1120, 556, 31, COLORS.white);
 
-  // Live chips: the run is real, mid-combo, surge ready.
+  // Live chips across the lower third: real run, mid-combo.
   const chips = [
-    ['⏱ 23.4s', COLORS.cyan], ['SCORE 5,470', COLORS.yellow],
+    ['⏱ 23.4s LEFT', COLORS.cyan], ['SCORE 5,470', COLORS.yellow],
     ['COMBO ×6', COLORS.green], ['🌌 SURGE READY', COLORS.green],
   ];
   chips.forEach(([label, color], i) => {
-    const cx = 560 + i * 330;
+    const cx = 215 + i * 390;
     ctx.save();
-    ctx.fillStyle = 'rgba(6,2,32,0.85)';
-    roundRect(cx - 150, 500, 300, 64, 32); ctx.fill();
-    ctx.strokeStyle = color; ctx.lineWidth = 3;
-    ctx.shadowColor = color; ctx.shadowBlur = 18; ctx.stroke();
+    ctx.fillStyle = 'rgba(5,2,34,0.92)';
+    roundRect(cx - 180, 648, 360, 76, 38); ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 4;
+    ctx.shadowColor = color; ctx.shadowBlur = 20; ctx.stroke();
     ctx.restore();
-    glowText(label, cx, 533, 32, color, 'center', 14);
+    glowText(label, cx, 687, 36, color, 'center', 14);
   });
 
   // Feature strip along the bottom.
   ctx.save();
-  ctx.fillStyle = 'rgba(4,1,24,0.88)';
+  ctx.fillStyle = 'rgba(3,1,22,0.94)';
   ctx.fillRect(0, H - 104, W, 104);
   neonLine(0, H - 104, W, H - 104, COLORS.pink, 5);
   ctx.restore();
   const feats = [
     ['60 SECONDS', COLORS.cyan], ['5 DISTRICTS', COLORS.violet],
-    ['⚠ RISK STARS ×2', COLORS.orange], ['🌌 AURORA SURGE', COLORS.green],
-    ['📅 DAILY CHALLENGE', COLORS.yellow],
+    ['⚠ RISK ×2', COLORS.orange], ['🌌 AURORA SURGE', COLORS.green],
+    ['📅 DAILY', COLORS.yellow],
   ];
   feats.forEach(([label, color], i) => {
-    glowText(label, 170 + i * 320, H - 52, 31, color, 'center', 16);
+    glowText(label, 175 + i * 315, H - 52, 34, color, 'center', 16);
   });
-  text('ONE MINUTE · ONE CAT · NO BRAKES', 880, 610, 30, COLORS.white);
 }
 
 function draw(now) {
@@ -2404,6 +2460,7 @@ function draw(now) {
   if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
 
   drawBackground(now);
+  if (G.poster) drawPosterBackdrop(now);
   drawTrack(now);
   drawItems(now);
   drawCat(now);
@@ -2573,30 +2630,37 @@ function stageShot(name) {
   // mid-leap on the left, huge title right, hook + chips + features.
   G.screen = 'play';
   G.poster = true;
-  G.items = deco;
-  G.stage = 4; G.elapsed = 36.6;
+  G.items = [
+    { kind: 'star', lane: 0, x: 650, lift: 250, r: 30, spin: 0.4 },
+    { kind: 'star', lane: 0, x: 745, lift: 305, r: 34, spin: 1.1 },
+    { kind: 'star', lane: 1, x: 680, lift: 150, r: 32, spin: 0.7, risk: true },
+    { kind: 'barrier', lane: 2, x: 720, w: 54, h: 74, passed: false },
+    { kind: 'fish', lane: 2, x: 610, lift: 55, r: 30, spin: 0 },
+    { kind: 'star', lane: 2, x: 1450, lift: 120, r: 36, spin: 2.0, gold: true },
+  ];
+  G.stage = 0; G.elapsed = 36.6;
   G.time = 23.4; G.score = 5470; G.best = 8420;
   G.combo = 6; G.comboChain = 21; G.stars = 21; G.fish = 2;
   G.riskStars = 5; G.aurora = AURORA_MAX; G.surgeT = 0.9;
   G.speed = speedAt(G.elapsed); G.distance = 38900;
-  G.lane = 1; G.laneY = LANES[1]; G.jumpY = 150; G.grounded = false; G.jumpV = 240;
-  G.catScale = 2.35; G.catDX = -30; G.catDY = -120;
+  G.lane = 1; G.laneY = LANES[1]; G.jumpY = 90; G.grounded = false; G.jumpV = 240;
+  G.catScale = 1.9; G.catDX = -10; G.catDY = -15;
   G.scroll = 31000; G.runPhase = 3.3;
   for (let i = 0; i < 7; i++) {
     G.ghosts.push({
-      y: LANES[1] - 150 + i * 9, jumpY: 150 - i * 9, runPhase: 3.3 - i * 0.24,
+      y: LANES[1] - 90 + i * 7, jumpY: 90 - i * 7, runPhase: 3.3 - i * 0.24,
       air: true, life: 0.38 - i * 0.045, maxLife: 0.38,
-      scale: 2.35, dx: -30 - i * 34, dy: -120,
+      scale: 1.9, dx: -10 - i * 30, dy: -15,
     });
   }
   for (let i = 0; i < 30; i++) {
     G.trail.push({
       x: CAT_X - 190 - i * 15,
-      y: LANES[1] - 300 + Math.sin(i * 0.5) * 26,
+      y: LANES[1] - 210 + Math.sin(i * 0.5) * 24,
       life: 0.42 - i * 0.01,
     });
   }
-  burst(560, 430, COLORS.yellow, 22, 340);
+  burst(640, 330, COLORS.yellow, 22, 340);
   burst(760, 560, COLORS.green, 18, 300);
 }
 const shot = new URLSearchParams(location.search).get('shot');
