@@ -90,7 +90,7 @@ const ACHIEVEMENTS = [
 ];
 // Cat skins, unlocked by achievements. Press C on the title screen.
 const SKINS = [
-  { id: 'neon', name: 'NEON CALICO', rim: '#22e6ff', accent: '#ff2e9a', patch: 'rgba(255,46,154,0.85)', patch2: 'rgba(255,154,61,0.9)', need: 0 },
+  { id: 'neon', name: 'NEON NAVY', rim: '#22e6ff', accent: '#ff2e9a', patch: 'rgba(255,46,154,0.85)', patch2: 'rgba(255,154,61,0.9)', need: 0 },
   { id: 'mint', name: 'MINT GHOST', rim: '#3dff8e', accent: '#22e6ff', patch: 'rgba(61,255,142,0.85)', patch2: 'rgba(34,230,255,0.9)', need: 3 },
   { id: 'gold', name: 'GOLDEN HOUR', rim: '#ffe93d', accent: '#ff9a3d', patch: 'rgba(255,233,61,0.9)', patch2: 'rgba(255,46,154,0.85)', need: 7 },
   { id: 'aurora', name: 'AURORA ROYAL', rim: '#9a5cff', accent: '#3dff8e', patch: 'rgba(154,92,255,0.9)', patch2: 'rgba(61,255,142,0.9)', need: 11 },
@@ -1330,23 +1330,32 @@ function drawCatGhost(g, skin) {
   ctx.save();
   ctx.translate(CAT_X + g.dx, g.y + g.dy);
   ctx.scale(g.scale, g.scale);
-  ctx.globalAlpha = a * 0.34;
-  ctx.fillStyle = skin.rim;
-  ctx.shadowColor = skin.rim; ctx.shadowBlur = 26;
-  // Round body + big head silhouette, matching the live cat.
-  ctx.beginPath(); ctx.ellipse(-12, -56, 76, 60, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(60, -110, 60, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = a * 0.36;
+  ctx.shadowColor = skin.rim; ctx.shadowBlur = 30;
+  // Deep-blue silhouette with the same big-head / round-body ratio
+  // and curled tail as the live reference cat.
+  const ghostGrad = ctx.createRadialGradient(34, -142, 8, -8, -72, 150);
+  ghostGrad.addColorStop(0, '#315cff');
+  ghostGrad.addColorStop(0.55, '#101a78');
+  ghostGrad.addColorStop(1, '#05082f');
+  ctx.fillStyle = ghostGrad;
+  ctx.strokeStyle = skin.rim; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.ellipse(-12, -56, 78, 62, -0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(62, -112, 62, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   for (const s of [-1, 1]) {
     ctx.beginPath();
-    ctx.moveTo(60 + s * 44, -148);
-    ctx.quadraticCurveTo(60 + s * 58, -196, 60 + s * 16, -164);
-    ctx.quadraticCurveTo(60 + s * 34, -140, 60 + s * 44, -148);
-    ctx.fill();
+    ctx.moveTo(62 + s * 48, -146);
+    ctx.quadraticCurveTo(62 + s * 58, -198, 62 + s * 18, -166);
+    ctx.quadraticCurveTo(62 + s * 28, -138, 62 + s * 48, -146);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
   }
-  ctx.strokeStyle = skin.accent; ctx.lineWidth = 20; ctx.lineCap = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = COLORS.pink; ctx.lineWidth = 25;
+  ctx.shadowColor = COLORS.pink; ctx.shadowBlur = 28;
   ctx.beginPath();
-  ctx.moveTo(-78, -44);
-  ctx.quadraticCurveTo(-128, -70, -118, -128);
+  ctx.moveTo(-72, -52);
+  ctx.bezierCurveTo(-126, -58, -142, -116, -118, -158);
+  ctx.bezierCurveTo(-102, -186, -70, -184, -66, -156);
   ctx.stroke();
   ctx.restore();
 }
@@ -1358,7 +1367,7 @@ function drawCat(now) {
   const air = !G.grounded;
   const blink = G.invulnT > 0 && Math.floor(now / 90) % 2 === 0;
   const skin = currentSkin();
-  const PINK = '#ff7eb3';
+  const HOT_PINK = '#ff2e9a';
 
   // Soft ground shadow, shrinking as the cat rises.
   const shScale = clamp(1 - G.jumpY / 420, 0.35, 1);
@@ -1412,289 +1421,375 @@ function drawCat(now) {
   ctx.translate(0, bob);
   ctx.rotate(air ? clamp(-G.jumpV / 6200, -0.16, 0.22) : Math.sin(G.runPhase) * 0.025);
 
-  // Soft fur gradient helper — no hard paper-cut edges anywhere:
-  // every shape is a radial/linear gradient with a blurred glow rim.
-  const furGrad = (cx, cy, r) => {
-    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.45, r * 0.15, cx, cy, r * 1.25);
-    g.addColorStop(0, '#fffdf8');
-    g.addColorStop(0.45, '#fff3e2');
-    g.addColorStop(0.8, '#ffe0bd');
-    g.addColorStop(1, '#f7c491');
+  // Reference palette: an almost-black navy cat lit from inside by
+  // electric blue, wrapped in a pink-to-cyan neon tube outline.
+  const navyGrad = (cx, cy, r) => {
+    const g = ctx.createRadialGradient(cx - r * 0.38, cy - r * 0.52, r * 0.08, cx, cy, r * 1.28);
+    g.addColorStop(0, '#2d5cff');
+    g.addColorStop(0.34, '#14269e');
+    g.addColorStop(0.72, '#07104f');
+    g.addColorStop(1, '#03051f');
     return g;
   };
-  // Feathered calico patch: blurred shadow melts the edge into the fur.
-  const softPatch = (cx, cy, rx, ry, rot, color, alpha) => {
+  const rimGrad = (x0, y0, x1, y1) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, HOT_PINK);
+    g.addColorStop(0.42, '#b45cff');
+    g.addColorStop(0.72, COLORS.cyan);
+    g.addColorStop(1, '#bffcff');
+    return g;
+  };
+  const neonStroke = (path, x0, y0, x1, y1, width = 5) => {
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = rimGrad(x0, y0, x1, y1);
+    ctx.lineWidth = width;
+    ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 22;
+    path(); ctx.stroke();
+    ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 12;
+    ctx.strokeStyle = 'rgba(230,255,255,0.88)';
+    ctx.lineWidth = Math.max(1.4, width * 0.34);
+    path(); ctx.stroke();
+    ctx.restore();
+  };
+  const glossyPatch = (cx, cy, rx, ry, rot, colors, alpha = 1) => {
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    ctx.shadowColor = color; ctx.shadowBlur = 22;
+    const g = ctx.createRadialGradient(cx - rx * 0.35, cy - ry * 0.45, 2, cx, cy, Math.max(rx, ry) * 1.25);
+    g.addColorStop(0, colors[0]);
+    g.addColorStop(0.58, colors[1]);
+    g.addColorStop(1, colors[2]);
+    ctx.fillStyle = g;
+    ctx.shadowColor = colors[1]; ctx.shadowBlur = 24;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2); ctx.fill();
-    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, rot, Math.PI * 1.05, Math.PI * 1.72); ctx.stroke();
     ctx.restore();
   };
 
-  // Tail: thick, soft, curling up behind with a fluffy tip.
-  const sway = Math.sin(G.runPhase * 1.7) * 10;
+  // Rainbow orbit rings from the reference: one sweeping behind the
+  // cat, one bright arc returning in front of the paws.
+  const ring = (front) => {
+    ctx.save();
+    ctx.translate(2, -58);
+    ctx.rotate(-0.16 + Math.sin(now * 0.0016) * 0.018);
+    ctx.lineCap = 'round';
+    const rg = ctx.createLinearGradient(-170, 0, 190, 0);
+    rg.addColorStop(0, COLORS.yellow);
+    rg.addColorStop(0.28, HOT_PINK);
+    rg.addColorStop(0.58, COLORS.violet);
+    rg.addColorStop(0.82, COLORS.cyan);
+    rg.addColorStop(1, COLORS.yellow);
+    ctx.strokeStyle = rg;
+    ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 20;
+    ctx.globalAlpha = front ? 0.92 : 0.72;
+    ctx.lineWidth = front ? 6 : 5;
+    ctx.beginPath();
+    if (front) ctx.ellipse(0, 0, 168, 52, 0, Math.PI * 0.08, Math.PI * 0.94);
+    else ctx.ellipse(0, 0, 176, 56, 0, Math.PI * 0.94, Math.PI * 2.08);
+    ctx.stroke();
+    ctx.globalAlpha *= 0.55;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (front) ctx.ellipse(0, 5, 154, 45, 0, Math.PI * 0.12, Math.PI * 0.9);
+    else ctx.ellipse(0, -5, 160, 49, 0, Math.PI * 0.98, Math.PI * 2.04);
+    ctx.stroke();
+    ctx.restore();
+  };
+  ring(false);
+
+  // Thick curled tail: cyan at the base, violet through the bend,
+  // hot pink at the hooked tip, with a white-hot centre line.
+  const sway = Math.sin(G.runPhase * 1.7) * 9;
+  const tailPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(-70, -50);
+    ctx.bezierCurveTo(-124, -54, -144, -108 + sway * 0.35, -122, -154 + sway);
+    ctx.bezierCurveTo(-106, -190 + sway, -66, -190 + sway, -60, -156 + sway);
+  };
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.shadowColor = skin.accent; ctx.shadowBlur = 20;
-  const tailGrad = ctx.createLinearGradient(-70, -40, -125, -140);
-  tailGrad.addColorStop(0, '#ffe0bd');
-  tailGrad.addColorStop(0.55, '#ffb066');
-  tailGrad.addColorStop(1, '#ff8a4d');
-  ctx.strokeStyle = tailGrad; ctx.lineWidth = 30;
-  ctx.beginPath();
-  ctx.moveTo(-68, -38);
-  ctx.bezierCurveTo(-112, -48, -128, -92 + sway * 0.5, -112, -128 + sway);
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(255,246,234,0.75)'; ctx.lineWidth = 13;
-  ctx.beginPath();
-  ctx.moveTo(-104, -104 + sway * 0.8);
-  ctx.quadraticCurveTo(-116, -122 + sway, -112, -130 + sway);
-  ctx.stroke();
+  ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 30;
+  ctx.strokeStyle = 'rgba(255,46,154,0.72)'; ctx.lineWidth = 39;
+  tailPath(); ctx.stroke();
+  const tailGrad = ctx.createLinearGradient(-70, -42, -104, -188);
+  tailGrad.addColorStop(0, '#19d9ff');
+  tailGrad.addColorStop(0.38, '#315cff');
+  tailGrad.addColorStop(0.68, '#9a3dff');
+  tailGrad.addColorStop(1, '#ff2e9a');
+  ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 20;
+  ctx.strokeStyle = tailGrad; ctx.lineWidth = 31;
+  tailPath(); ctx.stroke();
+  ctx.shadowBlur = 10; ctx.shadowColor = '#ffffff';
+  ctx.strokeStyle = 'rgba(255,255,255,0.78)'; ctx.lineWidth = 4;
+  tailPath(); ctx.stroke();
   ctx.restore();
 
-  // Short stubby legs with round paws. Far pair shaded peach,
-  // near pair cream with pink paw pads peeking underneath.
+  // Short legs in the same deep-blue glass, cyan-lit at the paws.
+  // Far pair sits darker and more violet; near pair catches the light.
   const paw = (hx, phase, far) => {
     let px, py;
     if (air) {
-      px = hx + (hx < 0 ? -14 : 16);
+      px = hx + (hx < 0 ? -15 : 17);
       py = -8 + Math.sin(phase) * 5;
     } else {
       const swing = Math.sin(G.runPhase + phase);
       px = hx + swing * 24;
       py = -4 - Math.max(0, Math.cos(G.runPhase + phase)) * 17;
     }
+    const tilt = clamp((px - hx) * 0.012, -0.35, 0.35);
+    const legPath = () => {
+      ctx.beginPath();
+      ctx.ellipse(px, py - 17, 18, 27, tilt, 0, Math.PI * 2);
+      ctx.ellipse(px + 7, py + 5, 19, 11.5, 0, 0, Math.PI * 2);
+    };
     ctx.save();
-    ctx.shadowColor = skin.rim; ctx.shadowBlur = far ? 6 : 12;
-    const lg = ctx.createLinearGradient(px, py - 34, px, py + 10);
-    if (far) { lg.addColorStop(0, '#f2c79b'); lg.addColorStop(1, '#e3a878'); }
-    else { lg.addColorStop(0, '#fff3e2'); lg.addColorStop(1, '#ffd9ae'); }
+    ctx.shadowColor = far ? COLORS.violet : COLORS.cyan;
+    ctx.shadowBlur = far ? 10 : 20;
+    const lg = ctx.createLinearGradient(px, py - 46, px, py + 16);
+    if (far) {
+      lg.addColorStop(0, '#101a78');
+      lg.addColorStop(0.68, '#07104f');
+      lg.addColorStop(1, '#155e9e');
+    } else {
+      lg.addColorStop(0, '#1d3fc4');
+      lg.addColorStop(0.62, '#08145e');
+      lg.addColorStop(1, '#19bde8');
+    }
     ctx.fillStyle = lg;
-    ctx.beginPath(); ctx.ellipse(px, py - 16, 17, 24, swingTilt(px, hx), 0, Math.PI * 2); ctx.fill();
+    legPath(); ctx.fill();
     ctx.shadowBlur = 0;
-    // Round paw.
-    ctx.beginPath(); ctx.ellipse(px + 6, py + 4, 17, 11, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = far ? 'rgba(154,92,255,0.8)' : 'rgba(120,245,255,0.95)';
+    ctx.lineWidth = far ? 2.4 : 3.2;
+    ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = far ? 8 : 16;
+    legPath(); ctx.stroke();
     if (!far) {
-      ctx.fillStyle = 'rgba(255,150,190,0.85)';
-      ctx.beginPath(); ctx.ellipse(px + 10, py + 7, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(190,120,90,0.4)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-      for (const dx of [2, 10]) {
-        ctx.beginPath(); ctx.moveTo(px + dx, py - 1); ctx.lineTo(px + dx + 1, py + 6); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(220,255,255,0.72)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      for (const dx of [2, 11]) {
+        ctx.beginPath(); ctx.moveTo(px + dx, py); ctx.lineTo(px + dx + 1, py + 8); ctx.stroke();
       }
     }
     ctx.restore();
-    function swingTilt(a, b) { return clamp((a - b) * 0.012, -0.35, 0.35); }
   };
   paw(-46, Math.PI, true);        // far back
   paw(34, 0.6, true);             // far front
 
-  // Round plump body.
+  // Round navy body with the reference's two unmistakable patches:
+  // a hot-pink oval over the back and a glowing orange shoulder disc.
+  const bodyPath = () => {
+    ctx.beginPath();
+    ctx.ellipse(-12, -56, 80, 63, -0.06, 0, Math.PI * 2);
+  };
   ctx.save();
-  ctx.shadowColor = skin.rim; ctx.shadowBlur = 34;
-  ctx.fillStyle = furGrad(-12, -56, 82);
-  ctx.beginPath(); ctx.ellipse(-12, -56, 78, 62, -0.06, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 36;
+  ctx.fillStyle = navyGrad(-12, -56, 84);
+  bodyPath(); ctx.fill();
   ctx.shadowBlur = 0;
   ctx.save();
-  ctx.beginPath(); ctx.ellipse(-12, -56, 78, 62, -0.06, 0, Math.PI * 2); ctx.clip();
-  softPatch(-44, -88, 36, 25, -0.4, '#ffab5e', 0.75);          // orange saddle
-  softPatch(28, -24, 32, 22, 0.3, '#5a5578', 0.5);            // soft dark patch
-  softPatch(-66, -34, 24, 18, 0.2, skin.patch, 0.45);         // neon tint
-  softPatch(44, -92, 22, 16, -0.3, skin.patch2, 0.4);
-  // Creamy belly glow.
-  const belly = ctx.createRadialGradient(-4, -18, 4, -4, -18, 62);
-  belly.addColorStop(0, 'rgba(255,255,255,0.95)');
-  belly.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = belly;
-  ctx.beginPath(); ctx.ellipse(-4, -18, 58, 36, 0, 0, Math.PI * 2); ctx.fill();
-  // Gentle tabby hints on the saddle, feathered.
-  ctx.strokeStyle = 'rgba(190,105,45,0.35)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-  ctx.shadowColor = 'rgba(190,105,45,0.35)'; ctx.shadowBlur = 6;
-  for (const [sx, sy] of [[-58, -98], [-40, -106], [-22, -104]]) {
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + 3, sy + 9, sx, sy + 17); ctx.stroke();
-  }
+  bodyPath(); ctx.clip();
+  // Cyan under-light and violet top light inside the dark fur.
+  const under = ctx.createRadialGradient(-8, 4, 4, -8, 4, 92);
+  under.addColorStop(0, 'rgba(34,230,255,0.78)');
+  under.addColorStop(0.52, 'rgba(34,120,255,0.34)');
+  under.addColorStop(1, 'rgba(34,230,255,0)');
+  ctx.fillStyle = under;
+  ctx.beginPath(); ctx.ellipse(-8, 2, 86, 48, 0, 0, Math.PI * 2); ctx.fill();
+  const topLight = ctx.createRadialGradient(-48, -112, 2, -48, -112, 84);
+  topLight.addColorStop(0, 'rgba(255,46,154,0.48)');
+  topLight.addColorStop(1, 'rgba(255,46,154,0)');
+  ctx.fillStyle = topLight;
+  ctx.beginPath(); ctx.ellipse(-42, -104, 78, 42, -0.25, 0, Math.PI * 2); ctx.fill();
+  glossyPatch(-43, -82, 35, 22, -0.42, ['#ff8ac2', '#ff2e9a', '#c40074']);
+  glossyPatch(27, -39, 27, 27, 0, ['#ffd93d', '#ff7a1a', '#e63d00']);
+  glossyPatch(-70, -30, 13, 10, 0.25, ['#9ffcff', '#22e6ff', '#0877c9'], 0.82);
+  // Unlockable skins tint two small satellite spots; the reference
+  // pink/orange pair stays constant so the cat is always herself.
+  glossyPatch(58, -88, 12, 9, -0.3, ['#ffffff', skin.patch, skin.patch], 0.72);
+  glossyPatch(-4, -104, 9, 7, 0.2, ['#ffffff', skin.patch2, skin.patch2], 0.66);
   ctx.restore();
-  // Whisper-thin neon rim, mostly glow.
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2.5;
-  ctx.shadowColor = skin.rim; ctx.shadowBlur = 16;
-  ctx.beginPath(); ctx.ellipse(-12, -56, 78, 62, -0.06, Math.PI * 0.9, Math.PI * 1.9); ctx.stroke();
+  neonStroke(bodyPath, -92, -118, 68, 6, 5.5);
   ctx.restore();
 
   paw(-30, 0, false);             // near back
   paw(48, Math.PI + 0.6, false);  // near front
 
-  // ---- Big round head (the cute ratio: head ≈ body) ----
+  // ---- Big round head, three-quarter turn like the reference ----
   ctx.save();
   ctx.translate(62, -112);
-  // Soft rounded ears with pink inner glow.
+  ctx.rotate(0.035);
+  // Tall rounded ears: navy outside, saturated pink inside, neon edge.
   for (const s of [-1, 1]) {
     ctx.save();
-    ctx.translate(s * 40, -42); ctx.rotate(s * 0.3);
-    ctx.shadowColor = skin.accent; ctx.shadowBlur = 18;
-    const eg = ctx.createLinearGradient(0, -52, 0, 16);
-    if (s < 0) { eg.addColorStop(0, '#ffb066'); eg.addColorStop(1, '#ffe0bd'); }
-    else { eg.addColorStop(0, '#6a648c'); eg.addColorStop(1, '#ffe0bd'); }
+    ctx.translate(s * 41, -43); ctx.rotate(s * 0.29);
+    const earPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(-25, 16);
+      ctx.bezierCurveTo(-27, -24, -13, -50, 2, -59);
+      ctx.bezierCurveTo(19, -49, 27, -20, 25, 16);
+      ctx.quadraticCurveTo(0, 29, -25, 16);
+      ctx.closePath();
+    };
+    ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 24;
+    const eg = ctx.createLinearGradient(0, -58, 0, 24);
+    eg.addColorStop(0, '#315cff');
+    eg.addColorStop(0.58, '#0a1668');
+    eg.addColorStop(1, '#05082f');
     ctx.fillStyle = eg;
+    earPath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    const inner = ctx.createRadialGradient(0, -24, 2, 0, -8, 42);
+    inner.addColorStop(0, '#ff9acb');
+    inner.addColorStop(0.55, '#ff2e9a');
+    inner.addColorStop(1, '#a80063');
+    ctx.fillStyle = inner;
+    ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 18;
     ctx.beginPath();
-    ctx.moveTo(-24, 14);
-    ctx.bezierCurveTo(-26, -22, -12, -46, 2, -54);
-    ctx.bezierCurveTo(18, -44, 26, -18, 24, 14);
-    ctx.quadraticCurveTo(0, 26, -24, 14);
+    ctx.moveTo(-15, 12);
+    ctx.bezierCurveTo(-16, -18, -7, -39, 2, -46);
+    ctx.bezierCurveTo(13, -36, 17, -14, 15, 12);
+    ctx.quadraticCurveTo(0, 21, -15, 12);
     ctx.closePath(); ctx.fill();
     ctx.shadowBlur = 0;
-    const inner = ctx.createRadialGradient(0, -16, 2, 0, -10, 30);
-    inner.addColorStop(0, '#ffd3e4');
-    inner.addColorStop(1, 'rgba(255,150,190,0.25)');
-    ctx.fillStyle = inner;
-    ctx.beginPath();
-    ctx.moveTo(-13, 10);
-    ctx.bezierCurveTo(-14, -14, -6, -32, 2, -38);
-    ctx.bezierCurveTo(12, -30, 15, -12, 13, 10);
-    ctx.quadraticCurveTo(0, 18, -13, 10);
-    ctx.closePath(); ctx.fill();
+    neonStroke(earPath, -26, -58, 26, 24, 4.2);
     ctx.restore();
   }
-  // Skull: one soft circle, cheek fluff melted in with blur.
-  ctx.shadowColor = skin.accent; ctx.shadowBlur = 36;
-  ctx.fillStyle = furGrad(0, 0, 66);
-  ctx.beginPath(); ctx.arc(0, 0, 62, 0, Math.PI * 2); ctx.fill();
+
+  // Skull: deep navy glass with cyan cheek light.
+  const headPath = () => {
+    ctx.beginPath();
+    ctx.arc(0, 0, 63, 0, Math.PI * 2);
+  };
+  ctx.save();
+  ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 38;
+  ctx.fillStyle = navyGrad(0, 0, 68);
+  headPath(); ctx.fill();
   ctx.shadowBlur = 0;
   ctx.save();
-  ctx.beginPath(); ctx.arc(0, 0, 62, 0, Math.PI * 2); ctx.clip();
-  softPatch(-34, -42, 30, 22, -0.5, '#ffab5e', 0.8);   // calico cap, far side
-  softPatch(38, -44, 26, 20, 0.4, '#5a5578', 0.55);    // calico cap, near side
-  softPatch(-52, 26, 20, 26, 0.3, '#ffd9ae', 0.6);     // cheek warmth
-  softPatch(52, 26, 20, 26, -0.3, '#ffd9ae', 0.6);
-  const muzzle = ctx.createRadialGradient(10, 30, 4, 10, 30, 44);
-  muzzle.addColorStop(0, 'rgba(255,255,255,0.98)');
-  muzzle.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = muzzle;
-  ctx.beginPath(); ctx.ellipse(10, 30, 40, 28, 0, 0, Math.PI * 2); ctx.fill();
-  // Forehead tabby M, feathered.
-  ctx.strokeStyle = 'rgba(170,110,70,0.4)'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
-  ctx.shadowColor = 'rgba(170,110,70,0.4)'; ctx.shadowBlur = 5;
-  for (const dx of [-12, 0, 12]) {
-    ctx.beginPath(); ctx.moveTo(dx, -58); ctx.quadraticCurveTo(dx + 1, -48, dx, -40); ctx.stroke();
+  headPath(); ctx.clip();
+  const cheek = ctx.createRadialGradient(18, 58, 4, 18, 58, 76);
+  cheek.addColorStop(0, 'rgba(34,230,255,0.82)');
+  cheek.addColorStop(0.55, 'rgba(34,120,255,0.3)');
+  cheek.addColorStop(1, 'rgba(34,230,255,0)');
+  ctx.fillStyle = cheek;
+  ctx.beginPath(); ctx.ellipse(16, 54, 66, 42, 0, 0, Math.PI * 2); ctx.fill();
+  const crown = ctx.createRadialGradient(-30, -58, 2, -30, -58, 72);
+  crown.addColorStop(0, 'rgba(255,46,154,0.52)');
+  crown.addColorStop(1, 'rgba(255,46,154,0)');
+  ctx.fillStyle = crown;
+  ctx.beginPath(); ctx.ellipse(-28, -54, 64, 38, -0.3, 0, Math.PI * 2); ctx.fill();
+  // Tiny forehead sparkle marks, echoing the painted reference.
+  ctx.strokeStyle = 'rgba(120,245,255,0.78)'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+  ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 10;
+  for (const dx of [-14, 2, 18]) {
+    ctx.beginPath();
+    ctx.moveTo(dx, -59);
+    ctx.quadraticCurveTo(dx + 3, -49, dx, -40);
+    ctx.stroke();
   }
   ctx.restore();
-  ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2.5;
-  ctx.shadowColor = skin.accent; ctx.shadowBlur = 18;
-  ctx.beginPath(); ctx.arc(0, 0, 62, Math.PI * 0.95, Math.PI * 1.95); ctx.stroke();
-  ctx.shadowBlur = 0;
+  neonStroke(headPath, -63, -63, 63, 63, 5.5);
+  ctx.restore();
 
-  // Huge glossy eyes.
-  const eye = (ex, ey, r) => {
-    ctx.save(); ctx.translate(ex, ey);
-    const white = ctx.createRadialGradient(-r * 0.3, -r * 0.4, 1, 0, 0, r * 1.2);
-    white.addColorStop(0, '#ffffff'); white.addColorStop(1, '#ffe9d6');
-    ctx.fillStyle = white;
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.84, r, 0, 0, Math.PI * 2); ctx.fill();
-    const iris = ctx.createRadialGradient(-r * 0.2, -r * 0.35, 1, 0, 0, r);
-    iris.addColorStop(0, '#ffe98a');
-    iris.addColorStop(0.45, '#ffb03d');
-    iris.addColorStop(0.85, '#e06a1b');
-    iris.addColorStop(1, '#b34a12');
-    ctx.fillStyle = iris; ctx.shadowColor = '#ffb03d'; ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.ellipse(0, r * 0.05, r * 0.7, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  // Enormous solid-yellow eyes. Near eye is bigger and lower; far
+  // eye rides higher, giving the reference's tilted 3/4 face.
+  const eye = (ex, ey, r, tilt) => {
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(tilt);
+    ctx.shadowColor = COLORS.yellow; ctx.shadowBlur = 26;
+    const iris = ctx.createRadialGradient(-r * 0.34, -r * 0.42, 1, 0, 0, r * 1.18);
+    iris.addColorStop(0, '#fff7a8');
+    iris.addColorStop(0.42, '#ffe93d');
+    iris.addColorStop(0.82, '#ffc400');
+    iris.addColorStop(1, '#ff8a00');
+    ctx.fillStyle = iris;
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.82, r, 0, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = '#2a1e3a';
-    ctx.beginPath(); ctx.ellipse(r * 0.14, r * 0.05, r * 0.26, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
-    // Twin sparkle highlights.
+    ctx.strokeStyle = 'rgba(255,255,220,0.92)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.82, r, 0, Math.PI * 0.95, Math.PI * 1.82); ctx.stroke();
+    // Tall black pupil looking up-track, with one crisp highlight.
+    ctx.fillStyle = '#03051f';
+    ctx.beginPath(); ctx.ellipse(r * 0.24, -r * 0.12, r * 0.31, r * 0.68, 0.08, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(-r * 0.26, -r * 0.42, r * 0.24, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(r * 0.12, -r * 0.48, r * 0.17, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.globalAlpha = 0.9;
-    ctx.beginPath(); ctx.arc(r * 0.34, r * 0.48, r * 0.13, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-    // Soft lash line + three lashes.
-    ctx.strokeStyle = 'rgba(74,48,72,0.85)'; ctx.lineCap = 'round';
-    ctx.lineWidth = r * 0.15;
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.84, r, 0, Math.PI * 1.05, Math.PI * 1.98); ctx.stroke();
-    for (let i = 0; i < 3; i++) {
-      const a = Math.PI * (1.22 + i * 0.32);
-      ctx.lineWidth = r * 0.12;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r * 0.84, Math.sin(a) * r);
-      ctx.quadraticCurveTo(Math.cos(a) * r * 1.05, Math.sin(a) * r * 1.12,
-        Math.cos(a - 0.18) * r * 1.18, Math.sin(a - 0.18) * r * 1.22);
-      ctx.stroke();
-    }
+    ctx.beginPath(); ctx.arc(-r * 0.38, r * 0.46, r * 0.1, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   };
-  eye(-24, -6, 15);
-  eye(26, -7, 19);
+  eye(-21, -3, 21, -0.08);
+  eye(35, -19, 16, 0.22);
 
-  // Blush: radial pink clouds, no edges.
-  for (const [bx, by, br] of [[46, 20, 17], [-42, 18, 14]]) {
-    const blush = ctx.createRadialGradient(bx, by, 1, bx, by, br);
-    blush.addColorStop(0, 'rgba(255,130,175,0.65)');
-    blush.addColorStop(1, 'rgba(255,130,175,0)');
-    ctx.fillStyle = blush;
-    ctx.beginPath(); ctx.ellipse(bx, by, br, br * 0.62, -0.15, 0, Math.PI * 2); ctx.fill();
-  }
-  // Tiny pink nose + omega mouth.
+  // Small pink triangle nose and a cyan omega mouth.
   ctx.save();
-  ctx.shadowColor = PINK; ctx.shadowBlur = 10;
-  const nose = ctx.createLinearGradient(2, 16, 20, 30);
-  nose.addColorStop(0, '#ffa8c8'); nose.addColorStop(1, '#ff5fa8');
+  ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 14;
+  const nose = ctx.createLinearGradient(24, 5, 42, 20);
+  nose.addColorStop(0, '#ff9acb'); nose.addColorStop(1, HOT_PINK);
   ctx.fillStyle = nose;
   ctx.beginPath();
-  ctx.moveTo(2, 19);
-  ctx.quadraticCurveTo(11, 14, 20, 19);
-  ctx.quadraticCurveTo(19, 28, 11, 30);
-  ctx.quadraticCurveTo(3, 28, 2, 19);
+  ctx.moveTo(25, 8);
+  ctx.quadraticCurveTo(34, 3, 43, 9);
+  ctx.quadraticCurveTo(39, 20, 34, 21);
+  ctx.quadraticCurveTo(28, 19, 25, 8);
   ctx.closePath(); ctx.fill();
   ctx.restore();
-  ctx.strokeStyle = 'rgba(150,80,95,0.85)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(11, 30); ctx.quadraticCurveTo(11, 37, 3, 37); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(11, 30); ctx.quadraticCurveTo(12, 37, 20, 36); ctx.stroke();
-  // Soft curved whiskers.
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2.8;
-  ctx.shadowColor = 'rgba(255,255,255,0.6)'; ctx.shadowBlur = 4;
-  for (const [wy, bend] of [[16, -8], [24, 0], [32, 9]]) {
-    ctx.beginPath(); ctx.moveTo(38, wy); ctx.quadraticCurveTo(66, wy + bend * 0.4, 92, wy + bend); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-18, wy + 2); ctx.quadraticCurveTo(-48, wy + bend * 0.4, -74, wy + bend); ctx.stroke();
+  ctx.strokeStyle = 'rgba(150,245,255,0.95)'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+  ctx.shadowColor = COLORS.cyan; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.moveTo(34, 21); ctx.quadraticCurveTo(33, 30, 24, 30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(34, 21); ctx.quadraticCurveTo(36, 30, 45, 28); ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Long white whiskers, glowing against the navy face.
+  ctx.strokeStyle = 'rgba(255,255,255,0.94)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 7;
+  for (const [wy, bend] of [[2, -12], [12, -2], [22, 10]]) {
+    ctx.beginPath(); ctx.moveTo(43, wy); ctx.quadraticCurveTo(72, wy + bend * 0.35, 101, wy + bend); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-34, wy + 12); ctx.quadraticCurveTo(-64, wy + 12 + bend * 0.35, -94, wy + 12 + bend); ctx.stroke();
   }
   ctx.shadowBlur = 0;
   ctx.restore();
 
-  // Pink bow at the neck, gradient loops + gold bell.
+  // Saturated pink bow under the chin — the reference's signature.
   ctx.save();
-  ctx.translate(30, -52); ctx.rotate(-0.12);
-  ctx.shadowColor = PINK; ctx.shadowBlur = 22;
+  ctx.translate(42, -49); ctx.rotate(-0.08);
+  ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 28;
   for (const s of [-1, 1]) {
-    const lg = ctx.createRadialGradient(s * 16, -6, 2, s * 24, 0, 46);
-    lg.addColorStop(0, '#ffc2dc');
-    lg.addColorStop(0.55, '#ff7eb3');
-    lg.addColorStop(1, '#ff2e9a');
+    const loopPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(s * 18, -27, s * 52, -27, s * 54, -5);
+      ctx.bezierCurveTo(s * 55, 17, s * 19, 25, 0, 6);
+      ctx.closePath();
+    };
+    const lg = ctx.createRadialGradient(s * 18, -8, 2, s * 27, 0, 50);
+    lg.addColorStop(0, '#ff9acb');
+    lg.addColorStop(0.52, HOT_PINK);
+    lg.addColorStop(1, '#c40074');
     ctx.fillStyle = lg;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(s * 20, -28, s * 52, -26, s * 52, -4);
-    ctx.bezierCurveTo(s * 52, 18, s * 20, 24, 0, 5);
-    ctx.closePath(); ctx.fill();
-    // Ribbon tails.
-    ctx.beginPath();
-    ctx.moveTo(s * 5, 10);
-    ctx.quadraticCurveTo(s * 26, 30, s * 24, 46);
-    ctx.quadraticCurveTo(s * 14, 40, s * 10, 48);
-    ctx.quadraticCurveTo(s * 2, 30, s * -2, 16);
-    ctx.closePath(); ctx.fill();
+    loopPath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,242,0.9)'; ctx.lineWidth = 2.6;
+    loopPath(); ctx.stroke();
+    // Fold lines from knot to loop edge.
+    ctx.strokeStyle = 'rgba(120,0,68,0.42)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(s * 7, -1); ctx.quadraticCurveTo(s * 28, -8, s * 45, -7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(s * 7, 5); ctx.quadraticCurveTo(s * 28, 8, s * 44, 5); ctx.stroke();
   }
   ctx.shadowBlur = 0;
-  const knot = ctx.createRadialGradient(-3, -4, 1, 0, 1, 15);
-  knot.addColorStop(0, '#ffb7d4'); knot.addColorStop(1, '#ff2e9a');
+  const knot = ctx.createRadialGradient(-3, -5, 1, 0, 1, 16);
+  knot.addColorStop(0, '#ffb7d4'); knot.addColorStop(1, '#e6007e');
   ctx.fillStyle = knot;
-  ctx.beginPath(); ctx.ellipse(0, 1, 12, 14, 0, 0, Math.PI * 2); ctx.fill();
-  const bell = ctx.createRadialGradient(-2, -2, 1, 0, 1, 8);
-  bell.addColorStop(0, '#fff3b0'); bell.addColorStop(1, '#ffb03d');
-  ctx.fillStyle = bell; ctx.shadowColor = '#ffd93d'; ctx.shadowBlur = 14;
-  ctx.beginPath(); ctx.arc(0, 1, 6.5, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowColor = HOT_PINK; ctx.shadowBlur = 18;
+  ctx.beginPath(); ctx.ellipse(0, 1, 12.5, 15, 0, 0, Math.PI * 2); ctx.fill();
   ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,230,246,0.92)'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.ellipse(0, 1, 12.5, 15, 0, Math.PI * 1.02, Math.PI * 1.78); ctx.stroke();
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.arc(-2.2, -1.6, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-4, -5, 2.6, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
+
+  // Front rainbow arc passes before the paws, completing the orbit.
+  ring(true);
 
   ctx.restore();
 }
